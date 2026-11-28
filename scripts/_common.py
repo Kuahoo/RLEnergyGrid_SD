@@ -14,11 +14,21 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 import sdge_microgrid.env.register  # noqa: F401
-from sdge_microgrid.constants import ENV_ID
+from sdge_microgrid.constants import ENV_ID, W_CRIT, W_FLEX
 from sdge_microgrid.device import require_cuda_for_tide, resolve_device
 
 ALGOS = {"ppo": PPO, "sac": SAC}
 EVAL_FREQ = 10_000
+
+
+def _merge_dict(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = {**out[key], **value}
+        else:
+            out[key] = value
+    return out
 
 
 def load_config(
@@ -28,17 +38,41 @@ def load_config(
     cfg = yaml.safe_load(Path(path).read_text()) or {}
     if overlay is not None:
         over = yaml.safe_load(Path(overlay).read_text()) or {}
-        for key, value in over.items():
-            if isinstance(value, dict) and isinstance(cfg.get(key), dict):
-                cfg[key] = {**cfg[key], **value}
-            else:
-                cfg[key] = value
+        cfg = _merge_dict(cfg, over)
     return cfg
 
 
-def make_vec_env(data_dir: str | Path, seed: int) -> DummyVecEnv:
+def load_configs(base: Path | str, overlays: list[Path | str] | None = None) -> dict:
+    cfg = load_config(base, None)
+    for overlay in overlays or []:
+        cfg = _merge_dict(cfg, yaml.safe_load(Path(overlay).read_text()) or {})
+    return cfg
+
+
+def env_kwargs_from_cfg(cfg: dict) -> dict:
+    """Map YAML reward / curriculum knobs onto SDGEMicrogridEnv constructor args."""
+    return {
+        "scenario": str(cfg.get("scenario", "mix")),
+        "highrisk_prob": float(cfg.get("highrisk_prob", 0.5)),
+        "w_flex": float(cfg.get("w_flex", W_FLEX)),
+        "w_crit": float(cfg.get("w_crit", W_CRIT)),
+        "w_flex_island": float(cfg.get("w_flex_island", 0.25)),
+        "w_reserve": float(cfg.get("w_reserve", 0.0)),
+        "soc_reserve": float(cfg.get("soc_reserve", 0.55)),
+        "rho_reserve_threshold": float(cfg.get("rho_reserve_threshold", 0.25)),
+    }
+
+
+def make_vec_env(
+    data_dir: str | Path,
+    seed: int,
+    *,
+    env_kwargs: dict | None = None,
+) -> DummyVecEnv:
+    kwargs = dict(env_kwargs or {})
+
     def _thunk():
-        env = Monitor(gym.make(ENV_ID, data_dir=str(data_dir)))
+        env = Monitor(gym.make(ENV_ID, data_dir=str(data_dir), **kwargs))
         env.reset(seed=seed)
         return env
 
@@ -52,17 +86,37 @@ def model_path(results_dir: Path | str, algo: str, seed: int) -> Path:
     return best if best.exists() else seed_dir / "final_model.zip"
 
 
+def _algo_kwargs(cfg: dict, algo: str) -> dict:
+    """SB3 constructor kwargs from config; drop unknown non-algo keys if any."""
+    return dict(cfg.get(algo, {}))
+
+
 def train_main(algo: str) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config-base", default="configs/default.yaml")
-    parser.add_argument("--config", default=None, help="optional overlay e.g. configs/tide_l40.yaml")
+    parser.add_argument(
+        "--config",
+        action="append",
+        default=None,
+        help="optional overlay YAML (repeatable), e.g. --config configs/tide_l40.yaml --config configs/finetune.yaml",
+    )
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--timesteps", type=int, default=None)
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--device", default=None, help="cuda|cpu (default from config/env)")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue from best/final checkpoint under resume_results_dir",
+    )
+    parser.add_argument(
+        "--resume-dir",
+        default=None,
+        help="directory containing {algo}/seed_{k}/best_model.zip (default: cfg resume_results_dir or results)",
+    )
     args = parser.parse_args()
 
-    cfg = load_config(args.config_base, args.config)
+    cfg = load_configs(args.config_base, args.config)
     requested = args.device or cfg.get("device", "cuda")
     device = require_cuda_for_tide() if requested == "cuda" else resolve_device(requested)
     timesteps = args.timesteps or int(cfg["train_timesteps"])
@@ -70,17 +124,37 @@ def train_main(algo: str) -> None:
     out = Path(cfg["results_dir"]) / algo / f"seed_{args.seed}"
     out.mkdir(parents=True, exist_ok=True)
 
-    train_env = make_vec_env(data_dir, args.seed)
-    eval_env = make_vec_env(data_dir, args.seed + 10_000)
-    model = ALGOS[algo](
-        "MlpPolicy",
-        train_env,
-        device=device,
-        gamma=float(cfg["gamma"]),
-        seed=args.seed,
-        verbose=1,
-        **cfg[algo],
+    env_kwargs = env_kwargs_from_cfg(cfg)
+    train_env = make_vec_env(data_dir, args.seed, env_kwargs=env_kwargs)
+    eval_env = make_vec_env(data_dir, args.seed + 10_000, env_kwargs=env_kwargs)
+
+    resume = bool(args.resume or cfg.get("resume", False))
+    resume_root = Path(
+        args.resume_dir
+        or cfg.get("resume_results_dir")
+        or "results"
     )
+    ckpt = model_path(resume_root, algo, args.seed)
+
+    if resume and ckpt.exists():
+        print(f"Resuming {algo.upper()} seed={args.seed} from {ckpt}")
+        model = ALGOS[algo].load(str(ckpt), env=train_env, device=device)
+        # Apply a gentler LR if present in finetune overlay.
+        if "learning_rate" in cfg.get(algo, {}):
+            model.learning_rate = float(cfg[algo]["learning_rate"])
+    else:
+        if resume and not ckpt.exists():
+            print(f"WARNING: --resume set but missing {ckpt}; training from scratch")
+        model = ALGOS[algo](
+            "MlpPolicy",
+            train_env,
+            device=device,
+            gamma=float(cfg["gamma"]),
+            seed=args.seed,
+            verbose=1,
+            **_algo_kwargs(cfg, algo),
+        )
+
     callback = EvalCallback(
         eval_env,
         best_model_save_path=str(out),
@@ -88,7 +162,17 @@ def train_main(algo: str) -> None:
         eval_freq=EVAL_FREQ,
         deterministic=True,
     )
-    model.learn(total_timesteps=timesteps, callback=callback)
+    model.learn(total_timesteps=timesteps, callback=callback, reset_num_timesteps=not resume)
     model.save(str(out / "final_model"))
-    np.savez(out / "train_meta.npz", seed=args.seed, timesteps=timesteps, device=device)
-    print(f"Saved {algo.upper()} seed={args.seed} device={device} to {out}")
+    np.savez(
+        out / "train_meta.npz",
+        seed=args.seed,
+        timesteps=timesteps,
+        device=device,
+        resume=resume,
+        resume_from=str(ckpt) if resume and ckpt.exists() else "",
+        scenario=env_kwargs.get("scenario", "normal"),
+        w_crit=env_kwargs.get("w_crit", W_CRIT),
+        w_reserve=env_kwargs.get("w_reserve", 0.0),
+    )
+    print(f"Saved {algo.upper()} seed={args.seed} device={device} resume={resume} to {out}")

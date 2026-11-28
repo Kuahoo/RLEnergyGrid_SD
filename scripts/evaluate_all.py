@@ -58,11 +58,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--data-dir", default=None)
+    ap.add_argument(
+        "--results-dir",
+        default=None,
+        help="model root (default: config results_dir; use results_finetune after fine-tune)",
+    )
     ap.add_argument("--seeds", default="0,1,2,3,4")
     args = ap.parse_args()
     cfg = load_config(args.config)
     data_dir = args.data_dir or cfg["data_dir"]
-    results_dir = cfg["results_dir"]
+    results_dir = args.results_dir or cfg["results_dir"]
     seeds = [int(s) for s in args.seeds.split(",")]
 
     rows: list[dict] = []

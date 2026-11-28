@@ -7,7 +7,12 @@ eval_normal: 10
 eval_highrisk: 10
 w_flex: 1.50
 w_crit: 25.00
+w_flex_island: 0.25
+w_reserve: 0.0
+soc_reserve: 0.55
 rho_reserve_threshold: 0.25
+scenario: mix
+highrisk_prob: 0.5
 data_dir: data/processed
 results_dir: results
 device: cuda

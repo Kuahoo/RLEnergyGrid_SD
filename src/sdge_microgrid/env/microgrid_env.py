@@ -45,16 +45,26 @@ class SDGEMicrogridEnv(gym.Env):
         *,
         start_hour: int | None = None,
         scenario: str = "normal",
+        highrisk_prob: float = 0.5,
         w_flex: float = W_FLEX,
         w_crit: float = W_CRIT,
+        w_flex_island: float = 0.25,
+        w_reserve: float = 0.0,
+        soc_reserve: float = 0.55,
+        rho_reserve_threshold: float = 0.25,
         render_mode: str | None = None,
     ) -> None:
         super().__init__()
         self.data_dir = Path(data_dir)
         self.default_start_hour = start_hour
         self.default_scenario = scenario
+        self.highrisk_prob = float(highrisk_prob)
         self.w_flex = w_flex
         self.w_crit = w_crit
+        self.w_flex_island = w_flex_island
+        self.w_reserve = w_reserve
+        self.soc_reserve = soc_reserve
+        self.rho_reserve_threshold = rho_reserve_threshold
         self.render_mode = render_mode
 
         self.observation_space = spaces.Box(
@@ -109,6 +119,12 @@ class SDGEMicrogridEnv(gym.Env):
         super().reset(seed=seed)
         opts = options or {}
         scenario = str(opts.get("scenario", self.default_scenario))
+        if scenario == "mix":
+            scenario = (
+                "highrisk"
+                if float(self.np_random.random()) < self.highrisk_prob
+                else "normal"
+            )
         start = opts.get("start_hour", self.default_start_hour)
         if start is None:
             start = int(self.np_random.integers(0, YEAR_HOURS - EPISODE_HOURS + 1))
@@ -117,7 +133,7 @@ class SDGEMicrogridEnv(gym.Env):
         self.g = self._chain.reset(1)
         self.soc = float(self.np_random.uniform(SOC0_LOW, SOC0_HIGH))
         self.t = 0
-        return self._obs(0), {"t": 0, "g": float(self.g)}
+        return self._obs(0), {"t": 0, "g": float(self.g), "scenario": scenario}
 
     def step(self, action) -> tuple[np.ndarray, float, bool, bool, dict]:
         assert self._week is not None and self._chain is not None
@@ -132,10 +148,12 @@ class SDGEMicrogridEnv(gym.Env):
         c_buy = buy_price(self._hour_of_day(self.t))
 
         p_batt = clip_battery_power(self.soc, u_batt * P_MAX, DT)
-        # Islanded: the battery cannot charge from the grid.
         g_now = self.g
+        # Islanded: no grid import/export, but allow charge from local PV surplus.
         if g_now == 0 and p_batt < 0.0:
-            p_batt = 0.0
+            p_flex_req = (1.0 - u_shed) * p_flex
+            surplus = max(0.0, p_pv - p_crit - p_flex_req)
+            p_batt = max(p_batt, -surplus)
 
         reward, rinfo = compute_reward(
             g=float(g_now),
@@ -147,6 +165,12 @@ class SDGEMicrogridEnv(gym.Env):
             c_buy=c_buy,
             w_flex=self.w_flex,
             w_crit=self.w_crit,
+            w_flex_island=self.w_flex_island,
+            w_reserve=self.w_reserve,
+            soc_reserve=self.soc_reserve,
+            rho_reserve_threshold=self.rho_reserve_threshold,
+            soc=self.soc,
+            rho=rho,
         )
 
         self.soc = float(np.clip(next_soc(self.soc, p_batt, DT), SOC_MIN, SOC_MAX))

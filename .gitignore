@@ -5,10 +5,10 @@ venv/
 .env
 data/raw/
 results/
+results_finetune/
 *.zip
 .pytest_cache/
 .mypy_cache/
 *.egg-info/
 dist/
 build/
-/docs/

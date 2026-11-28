@@ -1,0 +1,44 @@
+# Overlay for survival-focused fine-tune from existing best_model checkpoints.
+# Usage:
+#   python scripts/train_ppo.py --config-base configs/default.yaml \
+#     --config configs/finetune.yaml --seed 0 --resume --device cuda
+#
+# Prefer stacking with TIDE: --config configs/tide_l40.yaml then merge finetune
+# keys, or pass finetune as the overlay after updating launch_* scripts.
+
+train_timesteps: 300000
+results_dir: results_finetune
+device: cuda
+
+# Stronger survival pressure vs original w_crit=25 / w_flex=1.5
+w_flex: 1.0
+w_crit: 50.0
+w_flex_island: 0.15
+w_reserve: 8.0
+soc_reserve: 0.55
+rho_reserve_threshold: 0.25
+
+# Mix high-risk PSPS weeks into training (root-cause fix vs normal-only)
+scenario: mix
+highrisk_prob: 0.6
+
+# Resume / fine-tune defaults (scripts also accept --resume)
+resume: true
+resume_results_dir: results
+
+# More stable on-policy updates for continued training
+ppo:
+  learning_rate: 1.0e-4
+  n_steps: 2048
+  batch_size: 128
+  n_epochs: 8
+  ent_coef: 0.01
+  clip_range: 0.15
+
+sac:
+  learning_rate: 1.0e-4
+  buffer_size: 200000
+  batch_size: 256
+  learning_starts: 1000
+  ent_coef: auto
+  tau: 0.01
