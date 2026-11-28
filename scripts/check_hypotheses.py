@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import pandas as pd
 
 
 def main() -> None:
-    path = Path("results/tables/comparison.csv")
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--results-dir",
+        default="results",
+        help="directory containing tables/comparison.csv (default: results)",
+    )
+    args = parser.parse_args()
+    path = Path(args.results_dir) / "tables" / "comparison.csv"
     if not path.exists():
         print(f"No comparison table at {path}; run scripts/evaluate_all.py first.")
         return

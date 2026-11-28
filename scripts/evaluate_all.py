@@ -12,7 +12,7 @@ from sdge_microgrid.constants import ENV_ID
 from sdge_microgrid.eval.runner import run_episode
 from sdge_microgrid.eval.sb3_policy import make_sb3_policy
 
-from _common import ALGOS, load_config, model_path
+from _common import ALGOS, load_configs, model_path
 
 # Held-out weeks. High-risk starts lie inside synthetic high-rho bursts.
 NORMAL_STARTS = [100, 400, 800, 1200, 1600, 2000, 2400, 2800, 3200, 3600]
@@ -56,16 +56,22 @@ def eval_controller(name, policy, data_dir, seed, rows) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/default.yaml")
+    ap.add_argument("--config-base", default="configs/default.yaml")
+    ap.add_argument(
+        "--config",
+        action="append",
+        default=None,
+        help="optional overlay YAML (repeatable); merged onto --config-base",
+    )
     ap.add_argument("--data-dir", default=None)
     ap.add_argument(
         "--results-dir",
         default=None,
-        help="model root (default: config results_dir; use results_finetune after fine-tune)",
+        help="model root (default: config results_dir; e.g. results_ppo_mix)",
     )
     ap.add_argument("--seeds", default="0,1,2,3,4")
     args = ap.parse_args()
-    cfg = load_config(args.config)
+    cfg = load_configs(args.config_base, args.config)
     data_dir = args.data_dir or cfg["data_dir"]
     results_dir = args.results_dir or cfg["results_dir"]
     seeds = [int(s) for s in args.seeds.split(",")]

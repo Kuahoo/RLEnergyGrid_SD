@@ -1,0 +1,29 @@
+# Train PPO from scratch on mixed normal + high-risk PSPS weeks.
+# Usage (TIDE):
+#   bash tide/launch_ppo_mix_seed.sh 0
+# Or:
+#   python scripts/train_ppo.py --config-base configs/default.yaml \
+#     --config configs/ppo_mix.yaml --seed 0 --device cuda
+
+train_timesteps: 1000000
+results_dir: results_ppo_mix
+device: cuda
+resume: false
+
+# Reward shaping: strong outage survival + pre-charging reserve when rho >= 0.25
+scenario: mix
+highrisk_prob: 0.6
+w_flex: 1.0
+w_crit: 100.0
+w_flex_island: 0.1
+w_reserve: 15.0
+soc_reserve: 0.75
+rho_reserve_threshold: 0.25
+
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 2048
+  batch_size: 128
+  n_epochs: 10
+  ent_coef: 0.01
+  clip_range: 0.2

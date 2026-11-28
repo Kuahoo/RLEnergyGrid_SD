@@ -90,19 +90,21 @@ Fixes landed for the next run:
 - Island PV surplus charging allowed (no grid import)
 - Critical-first island power allocation + cheaper island shed (`w_flex_island`)
 - Reserve shaping (`w_reserve`) when ρ high / islanded
-- Resume path: `configs/finetune.yaml` → `results_finetune/` via `tide/launch_finetune_{ppo,sac}_seed.sh`
+- Resume fine-tune (`configs/finetune.yaml` → `results_finetune/`) did **not** move high-risk survival (~+0.2%); overlay HPs were not applied on `PPO.load`
+- **Preferred next train:** from-scratch mix PPO via `configs/ppo_mix.yaml` → `results_ppo_mix/` (`tide/launch_ppo_mix_seed.sh`)
 
 ```bash
-bash tide/launch_finetune_ppo_seed.sh 0   # … seeds 0-4
-bash tide/launch_finetune_sac_seed.sh 0
-# after jobs finish:
-PYTHONPATH=src python scripts/evaluate_all.py --seeds 0,1,2,3,4
-# point results_dir at results_finetune in config or copy models
+# Gate Seed 0 first, then seeds 1-4 on separate L40 jobs
+bash tide/launch_ppo_mix_seed.sh 0
+PYTHONPATH=src python scripts/evaluate_all.py \
+  --config-base configs/default.yaml --config configs/ppo_mix.yaml \
+  --results-dir results_ppo_mix --seeds 0
+PYTHONPATH=src python scripts/check_hypotheses.py --results-dir results_ppo_mix
 ```
 
 ## Status notes
 
 - Package and plan are in place; notebook is the interactive path for TIDE.
-- `results/` holds completed 1e6-step CUDA base models; `results_finetune/` is for resumed survival fine-tunes.
+- `results/` holds completed 1e6-step CUDA base models; `results_finetune/` is resumed fine-tunes; `results_ppo_mix/` is from-scratch survival PPO.
 - Optional real data: NREL PVWatts + OpenEI under `data/raw/` via `data/preprocess.py`; default is synthetic for offline tests.
 - Backup if continuous control stalls: 6 discrete modes + DQN, or fix g=1 (grid-tied TOU only).

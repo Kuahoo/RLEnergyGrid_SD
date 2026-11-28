@@ -6,6 +6,7 @@ venv/
 data/raw/
 results/
 results_finetune/
+results_ppo_mix/
 *.zip
 .pytest_cache/
 .mypy_cache/

@@ -11,6 +11,7 @@ import yaml
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.utils import get_schedule_fn
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 import sdge_microgrid.env.register  # noqa: F401
@@ -19,6 +20,7 @@ from sdge_microgrid.device import require_cuda_for_tide, resolve_device
 
 ALGOS = {"ppo": PPO, "sac": SAC}
 EVAL_FREQ = 10_000
+N_EVAL_EPISODES = 20
 
 
 def _merge_dict(base: dict, over: dict) -> dict:
@@ -91,6 +93,23 @@ def _algo_kwargs(cfg: dict, algo: str) -> dict:
     return dict(cfg.get(algo, {}))
 
 
+def resume_custom_objects(cfg: dict, algo: str) -> dict:
+    """SB3 load() overrides so resume actually applies overlay hyperparams.
+
+    Assigning ``model.learning_rate = ...`` after ``PPO.load`` does not update
+    the internal ``lr_schedule`` / ``clip_range`` callables used in training.
+    """
+    algo_cfg = cfg.get(algo, {}) or {}
+    custom: dict = {}
+    if "learning_rate" in algo_cfg:
+        lr = float(algo_cfg["learning_rate"])
+        custom["learning_rate"] = lr
+        custom["lr_schedule"] = get_schedule_fn(lr)
+    if algo == "ppo" and "clip_range" in algo_cfg:
+        custom["clip_range"] = get_schedule_fn(float(algo_cfg["clip_range"]))
+    return custom
+
+
 def train_main(algo: str) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config-base", default="configs/default.yaml")
@@ -138,10 +157,16 @@ def train_main(algo: str) -> None:
 
     if resume and ckpt.exists():
         print(f"Resuming {algo.upper()} seed={args.seed} from {ckpt}")
-        model = ALGOS[algo].load(str(ckpt), env=train_env, device=device)
-        # Apply a gentler LR if present in finetune overlay.
-        if "learning_rate" in cfg.get(algo, {}):
-            model.learning_rate = float(cfg[algo]["learning_rate"])
+        custom_objects = resume_custom_objects(cfg, algo)
+        model = ALGOS[algo].load(
+            str(ckpt),
+            env=train_env,
+            device=device,
+            custom_objects=custom_objects or None,
+        )
+        algo_cfg = cfg.get(algo, {}) or {}
+        if algo == "ppo" and "ent_coef" in algo_cfg:
+            model.ent_coef = float(algo_cfg["ent_coef"])
     else:
         if resume and not ckpt.exists():
             print(f"WARNING: --resume set but missing {ckpt}; training from scratch")
@@ -160,6 +185,7 @@ def train_main(algo: str) -> None:
         best_model_save_path=str(out),
         log_path=str(out),
         eval_freq=EVAL_FREQ,
+        n_eval_episodes=N_EVAL_EPISODES,
         deterministic=True,
     )
     model.learn(total_timesteps=timesteps, callback=callback, reset_num_timesteps=not resume)
