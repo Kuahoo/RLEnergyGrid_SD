@@ -32,35 +32,40 @@ PYTHONPATH=src python scripts/check_hypotheses.py --results-dir <results_dir>
 
 ---
 
-## Diagnosis (current)
+## Diagnosis (current) — island dumps, start 2000
 
-- Reward / curriculum knobs have **not** produced shedding across mix or HR-only runs.
-- Survival ≈ **7× 100% + 3 hard windows** (~47–55% at starts **2000, 4540, 7000**).
-- Failure mode: `u_shed≈0` → flex served → battery dies → critical shortfall.
+| Model | `u_shed` | Island SoC | Island `p_batt` | `l_crit` sum | Failure mode |
+|---|---|---|---|---|---|
+| `results_ppo_mix` | **0 always** | hits **0.10** floor | discharges then empty | 49.2 | Serves flex, empties battery, critical dies at night |
+| `results_ppo_mix_hr` | **0 always** | stays **~0.95** | **~0 (never discharges)** | 56.6 | Hoards battery; critical unmet despite full SoC |
 
-### Immediately re-check curt on HR results
+HR + strong `w_reserve` taught **pre-charge/hoard**, not **use energy or shed**.
+
+### Code fix landed — island survival shield + grid-tied reserve
+
+Implemented in env/reward (`island_survival_shield: true` by default):
+
+1. **While islanded:** force `u_shed=1`; discharge battery only as needed to cover `p_crit - p_pv` (no flex burn, no idle-full-SoC).
+2. **Reserve penalty:** only when **grid-tied** and `rho >= threshold` (not while islanded).
+
+`evaluate_all` / diagnose now pass `env_kwargs_from_cfg` so eval matches train.
+
+### Next train on TIDE
 
 ```bash
-PYTHONPATH=src python - <<'PY'
-import pandas as pd
-df = pd.read_csv("results_ppo_mix_hr/tables/comparison.csv")
-p = df[df.controller=="ppo"]
-print(p.groupby("scenario")[["critical_survival_rate","flexible_curtailment_ratio"]].mean())
-print(p[p.scenario=="highrisk"].sort_values("critical_survival_rate")[
-    ["start_hour","critical_survival_rate","flexible_curtailment_ratio"]
-].head(5))
-PY
+git pull   # get shield changes
+bash tide/launch_ppo_mix_seed.sh 0   # or train with --device cpu
+# evaluate with same overlay:
+PYTHONPATH=src python scripts/evaluate_all.py \
+  --config-base configs/default.yaml --config configs/ppo_mix.yaml \
+  --results-dir results_ppo_mix --seeds 0
+PYTHONPATH=src python scripts/check_hypotheses.py --results-dir results_ppo_mix
+PYTHONPATH=src python scripts/diagnose_island_actions.py \
+  --results-dir results_ppo_mix --seed 0 --start-hour 2000 \
+  --config configs/ppo_mix.yaml
 ```
 
-### Next — stop blind 1e6 YAML sweeps
-
-If curt is still **0**, the bottleneck is **behavioral / MDP**, not `w_crit` magnitude. Prefer one of:
-
-1. **Action dump** on start 2000 (island hours): mean `u_shed`, `u_batt`, `soc`, `g` — prove the policy never leaves `u_shed≈0`.
-2. **Hard constraint / shield** while learning: when `g==0` and projected SoC cannot cover remaining critical, force `u_shed=1` (or clip) so the agent sees surviving trajectories.
-3. **Backup from project notes:** discrete modes + DQN, or temporarily simplify to prove shed is learnable.
-
-Do **not** fan out seeds 1–4. Prefer keeping `results_ppo_mix/` Seed 0 as the cost-aware baseline until shedding appears.
+Expect island `u_shed=1` and `p_batt>0` when PV < critical on start 2000. Log as `ppo-mix-s0-e`.
 
 **Pass gate:** survival >98% **and** cost Δ >15% **and** high-risk flex curt. >0 on 2000/4540/7000.
 

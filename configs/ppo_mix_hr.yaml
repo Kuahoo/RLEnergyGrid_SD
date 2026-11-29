@@ -12,8 +12,10 @@ resume: false
 # Every episode is a high-risk PSPS week (no normal TOU-only shortcuts)
 scenario: highrisk
 highrisk_prob: 1.0
+island_survival_shield: true
 
 # Make shedding clearly cheaper than critical shortfall; push pre-charge
+# (reserve applies grid-tied + high rho only — not while islanded)
 w_flex: 0.5
 w_crit: 200.0
 w_flex_island: 0.05

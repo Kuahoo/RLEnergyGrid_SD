@@ -18,7 +18,7 @@ import sdge_microgrid.env.register  # noqa: F401
 from sdge_microgrid.constants import ENV_ID
 from sdge_microgrid.eval.sb3_policy import make_sb3_policy
 
-from _common import ALGOS, model_path
+from _common import ALGOS, env_kwargs_from_cfg, load_configs, model_path
 
 
 def main() -> None:
@@ -29,6 +29,13 @@ def main() -> None:
     ap.add_argument("--start-hour", type=int, default=2000)
     ap.add_argument("--scenario", default="highrisk")
     ap.add_argument("--data-dir", default="data/processed")
+    ap.add_argument("--config-base", default="configs/default.yaml")
+    ap.add_argument("--config", action="append", default=None)
+    ap.add_argument(
+        "--no-shield",
+        action="store_true",
+        help="disable island_survival_shield for raw policy dump",
+    )
     args = ap.parse_args()
 
     path = model_path(args.results_dir, args.algo, args.seed)
@@ -37,7 +44,12 @@ def main() -> None:
     model = ALGOS[args.algo].load(str(path), device="cpu")
     policy = make_sb3_policy(model)
 
-    env = gym.make(ENV_ID, data_dir=args.data_dir)
+    cfg = load_configs(args.config_base, args.config)
+    env_kwargs = env_kwargs_from_cfg(cfg)
+    if args.no_shield:
+        env_kwargs["island_survival_shield"] = False
+    data_dir = args.data_dir or cfg.get("data_dir", "data/processed")
+    env = gym.make(ENV_ID, data_dir=data_dir, **env_kwargs)
     obs, _ = env.reset(
         seed=args.seed * 10_000 + args.start_hour,
         options={"start_hour": args.start_hour, "scenario": args.scenario},

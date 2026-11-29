@@ -19,6 +19,7 @@ def test_default_config_has_sac_block():
     assert cfg["n_seeds"] == 5
     assert cfg["scenario"] == "mix"
     assert cfg["device"] == "cuda"
+    assert cfg["island_survival_shield"] is True
 
 
 def test_finetune_config_survival_knobs():

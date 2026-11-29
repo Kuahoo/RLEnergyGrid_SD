@@ -13,6 +13,7 @@ soc_reserve: 0.55
 rho_reserve_threshold: 0.25
 scenario: mix
 highrisk_prob: 0.5
+island_survival_shield: true
 data_dir: data/processed
 results_dir: results
 device: cuda

@@ -13,6 +13,7 @@ resume: false
 # Reward shaping: strong outage survival + pre-charging reserve when rho >= 0.25
 scenario: mix
 highrisk_prob: 0.6
+island_survival_shield: true
 w_flex: 1.0
 w_crit: 100.0
 w_flex_island: 0.1

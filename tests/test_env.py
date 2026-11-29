@@ -78,3 +78,50 @@ def test_mix_scenario_samples_both(processed_data_dir):
             break
     assert seen == {"normal", "highrisk"}
     env.close()
+
+
+def test_island_survival_shield_sheds_and_covers_critical(processed_data_dir):
+    env = gym.make(
+        ENV_ID,
+        data_dir=str(processed_data_dir),
+        start_hour=0,
+        scenario="normal",
+        island_survival_shield=True,
+    )
+    env.reset(seed=0)
+    env.unwrapped.g = 0
+    t = 3
+    env.unwrapped.t = t
+    env.unwrapped._week.pcrit[t] = 2.0
+    env.unwrapped._week.pflex[t] = 5.0
+    env.unwrapped._week.pv[t] = 0.0
+    env.unwrapped.soc = 0.8
+    # Agent refuses to shed and tries to idle — shield must override.
+    _, _, _, _, info = env.step(np.array([0.0, 0.0], dtype=np.float32))
+    assert info["island_survival_shield"] is True
+    assert info["u_shed"] == 1.0
+    assert info["p_batt"] > 0.0
+    assert info["l_crit"] == 0.0
+    env.close()
+
+
+def test_island_survival_shield_can_be_disabled(processed_data_dir):
+    env = gym.make(
+        ENV_ID,
+        data_dir=str(processed_data_dir),
+        start_hour=0,
+        scenario="normal",
+        island_survival_shield=False,
+    )
+    env.reset(seed=0)
+    env.unwrapped.g = 0
+    t = 3
+    env.unwrapped.t = t
+    env.unwrapped._week.pcrit[t] = 2.0
+    env.unwrapped._week.pflex[t] = 5.0
+    env.unwrapped._week.pv[t] = 0.0
+    env.unwrapped.soc = 0.8
+    _, _, _, _, info = env.step(np.array([0.0, 0.0], dtype=np.float32))
+    assert info["island_survival_shield"] is False
+    assert info["u_shed"] == 0.0
+    env.close()
