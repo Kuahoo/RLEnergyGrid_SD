@@ -26,24 +26,24 @@ PYTHONPATH=src python scripts/check_hypotheses.py --results-dir <results_dir>
 | 2026-11-28 | `ppo-mix-s0` | From scratch, mix | `configs/ppo_mix.yaml` → `results_ppo_mix/` | 0 | 1e6 | **85.52%** | **24.2%** | **0%** | Cost pass; survival fail. |
 | 2026-11-28 | `ppo-mix-s0-b` | Same / re-eval or mild knob bump | `results_ppo_mix/` | 0 | 1e6 | **85.34%** | **22.2%** | **0%** | Flat vs prior. 3 hard starts tank mean (2000≈48%, 4540≈51%, 7000≈55%); other high-risk starts 100%. |
 | 2026-11-28 | `ppo-mix-s0-c` | From scratch, mix, **CPU** | `results_ppo_mix/` (`Saved … device=cpu`) | 0 | 1e6 | **85.11%** | **18.1%** | **0%** | Confirmed: curt=0 everywhere. Worst starts 2000≈47%, 4540≈51%, 7000≈54%; other HR starts 100%. Cost 24→22→18%. |
+| 2026-11-28 | `ppo-mix-s0-d` | From scratch, **highrisk-only** | `configs/ppo_mix_hr.yaml` → `results_ppo_mix_hr/` | 0 | 1e6 | **81.57%** | **4.9%** | **0%** | Confirmed curt=0. Hard starts **worse**: 4540≈35%, 2000≈39%, 7000≈41% (≈ baseline floor). Other HR starts still 100%. |
 
-**Trend:** survival stuck ~85%; cost Δ eroding toward the 15% floor. **Stop rule hit** — three mix runs with curt=0. Next: `ppo-mix-s0-d` via `configs/ppo_mix_hr.yaml` (high-risk-only curriculum).
+**Best so far:** `ppo-mix-s0` (85.5% / 24%). HR-only is a dead end until shedding appears.
 
 ---
 
 ## Diagnosis (current)
 
-- Policy historically **never sheds** (`flexible_curtailment_ratio = 0`). Re-confirm after `ppo-mix-s0-c`.
-- Survival mean ≈ average of **7× 100%** and **3 hard PSPS windows** (`start_hour` **2000, 4540, 7000**).
-- Failure mode: serve all flex → battery depletes → critical shortfall with `u_shed≈0`.
+- Reward / curriculum knobs have **not** produced shedding across mix or HR-only runs.
+- Survival ≈ **7× 100% + 3 hard windows** (~47–55% at starts **2000, 4540, 7000**).
+- Failure mode: `u_shed≈0` → flex served → battery dies → critical shortfall.
 
-### Do this before another full train
+### Immediately re-check curt on HR results
 
 ```bash
-# 1) Confirm curt + worst starts for latest comparison.csv
 PYTHONPATH=src python - <<'PY'
 import pandas as pd
-df = pd.read_csv("results_ppo_mix/tables/comparison.csv")
+df = pd.read_csv("results_ppo_mix_hr/tables/comparison.csv")
 p = df[df.controller=="ppo"]
 print(p.groupby("scenario")[["critical_survival_rate","flexible_curtailment_ratio"]].mean())
 print(p[p.scenario=="highrisk"].sort_values("critical_survival_rate")[
@@ -52,27 +52,17 @@ print(p[p.scenario=="highrisk"].sort_values("critical_survival_rate")[
 PY
 ```
 
-### Next experiment (`ppo-mix-s0-d`) — `configs/ppo_mix_hr.yaml`
+### Next — stop blind 1e6 YAML sweeps
 
-High-risk-only weeks + stronger shed/explore incentives. Writes `results_ppo_mix_hr/`.
+If curt is still **0**, the bottleneck is **behavioral / MDP**, not `w_crit` magnitude. Prefer one of:
 
-```bash
-PYTHONPATH=src python scripts/train_ppo.py \
-  --config-base configs/default.yaml \
-  --config configs/ppo_mix_hr.yaml \
-  --seed 0 --device cpu
+1. **Action dump** on start 2000 (island hours): mean `u_shed`, `u_batt`, `soc`, `g` — prove the policy never leaves `u_shed≈0`.
+2. **Hard constraint / shield** while learning: when `g==0` and projected SoC cannot cover remaining critical, force `u_shed=1` (or clip) so the agent sees surviving trajectories.
+3. **Backup from project notes:** discrete modes + DQN, or temporarily simplify to prove shed is learnable.
 
-PYTHONPATH=src python scripts/evaluate_all.py \
-  --config-base configs/default.yaml \
-  --config configs/ppo_mix_hr.yaml \
-  --results-dir results_ppo_mix_hr --seeds 0
+Do **not** fan out seeds 1–4. Prefer keeping `results_ppo_mix/` Seed 0 as the cost-aware baseline until shedding appears.
 
-PYTHONPATH=src python scripts/check_hypotheses.py --results-dir results_ppo_mix_hr
-```
-
-**Success signal before caring about mean survival:** high-risk `flexible_curtailment_ratio > 0` on starts 2000/4540/7000.
-
-**Pass gate (Seed 0):** survival >98% **and** cost Δ >15% **and** high-risk flex curt. >0 → then seeds 1–4 (likely back on `mix` after HR policy learns to shed).
+**Pass gate:** survival >98% **and** cost Δ >15% **and** high-risk flex curt. >0 on 2000/4540/7000.
 
 ---
 
