@@ -21,6 +21,7 @@ rho_reserve_threshold: 0.25
 # Mix high-risk PSPS weeks into training (root-cause fix vs normal-only)
 scenario: mix
 highrisk_prob: 0.6
+island_survival_shield: true
 
 # Resume / fine-tune defaults (scripts also accept --resume)
 resume: true

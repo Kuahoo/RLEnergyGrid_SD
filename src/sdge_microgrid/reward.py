@@ -28,8 +28,8 @@ def compute_reward(
     When islanded, available local power is allocated to critical load first; any
     remainder may serve un-shed flexible load. Flex-shed cost is reduced while
     islanded so rationing is cheaper than depleting the battery. Optional
-    ``w_reserve`` penalizes SoC below ``soc_reserve`` during high-rho warnings
-    or islanded hours (encourages pre-outage reserve).
+    ``w_reserve`` penalizes SoC below ``soc_reserve`` only while **grid-tied**
+    with high rho (pre-outage reserve) — not while islanded (avoids hoarding).
     """
     u_shed = float(min(1.0, max(0.0, u_shed)))
     p_flex_req = (1.0 - u_shed) * p_flex
@@ -55,9 +55,8 @@ def compute_reward(
     c_crit = w_crit * l_crit
 
     c_reserve = 0.0
-    if soc is not None and w_reserve > 0.0:
-        warn = (rho is not None and float(rho) >= rho_reserve_threshold) or g < 0.5
-        if warn:
+    if soc is not None and w_reserve > 0.0 and g >= 0.5:
+        if rho is not None and float(rho) >= rho_reserve_threshold:
             c_reserve = w_reserve * max(0.0, float(soc_reserve) - float(soc))
 
     reward = -(c_grid + c_deg + c_flex + c_crit + c_reserve)

@@ -7,9 +7,13 @@ data/raw/
 results/
 results_finetune/
 results_ppo_mix/
+results_ppo_mix_hr/
 *.zip
 .pytest_cache/
 .mypy_cache/
 *.egg-info/
 dist/
 build/
+docs/ppo_partner_report.md
+docs/superpowers/plans/2026-11-28-ppo-survival-update.md
+

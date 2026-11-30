@@ -52,6 +52,7 @@ class SDGEMicrogridEnv(gym.Env):
         w_reserve: float = 0.0,
         soc_reserve: float = 0.55,
         rho_reserve_threshold: float = 0.25,
+        island_survival_shield: bool = True,
         render_mode: str | None = None,
     ) -> None:
         super().__init__()
@@ -65,6 +66,7 @@ class SDGEMicrogridEnv(gym.Env):
         self.w_reserve = w_reserve
         self.soc_reserve = soc_reserve
         self.rho_reserve_threshold = rho_reserve_threshold
+        self.island_survival_shield = bool(island_survival_shield)
         self.render_mode = render_mode
 
         self.observation_space = spaces.Box(
@@ -149,8 +151,25 @@ class SDGEMicrogridEnv(gym.Env):
 
         p_batt = clip_battery_power(self.soc, u_batt * P_MAX, DT)
         g_now = self.g
-        # Islanded: no grid import/export, but allow charge from local PV surplus.
-        if g_now == 0 and p_batt < 0.0:
+        shield_applied = False
+
+        if g_now < 0.5 and self.island_survival_shield:
+            # Hierarchical island rule: shed all flex; use battery only to cover
+            # critical after PV (fixes empty-battery-on-flex and full-SoC-no-discharge).
+            u_shed = 1.0
+            shield_applied = True
+            need = max(0.0, p_crit - p_pv)
+            max_dis = clip_battery_power(self.soc, P_MAX, DT)
+            if need > 0.0:
+                p_batt = float(min(max_dis, need))
+            else:
+                if p_batt < 0.0:
+                    surplus = max(0.0, p_pv - p_crit)
+                    p_batt = max(p_batt, -surplus)
+                else:
+                    p_batt = 0.0
+        elif g_now < 0.5 and p_batt < 0.0:
+            # Islanded without shield: no grid import; charge only from PV surplus.
             p_flex_req = (1.0 - u_shed) * p_flex
             surplus = max(0.0, p_pv - p_crit - p_flex_req)
             p_batt = max(p_batt, -surplus)
@@ -190,6 +209,7 @@ class SDGEMicrogridEnv(gym.Env):
             "p_crit": p_crit,
             "p_flex": p_flex,
             "p_pv": p_pv,
+            "island_survival_shield": shield_applied,
             **rinfo,
         }
         return obs, float(reward), False, truncated, info

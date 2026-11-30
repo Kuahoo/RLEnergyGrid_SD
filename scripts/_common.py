@@ -62,6 +62,7 @@ def env_kwargs_from_cfg(cfg: dict) -> dict:
         "w_reserve": float(cfg.get("w_reserve", 0.0)),
         "soc_reserve": float(cfg.get("soc_reserve", 0.55)),
         "rho_reserve_threshold": float(cfg.get("rho_reserve_threshold", 0.25)),
+        "island_survival_shield": bool(cfg.get("island_survival_shield", True)),
     }
 
 

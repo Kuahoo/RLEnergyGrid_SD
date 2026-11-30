@@ -12,7 +12,7 @@ from sdge_microgrid.constants import ENV_ID
 from sdge_microgrid.eval.runner import run_episode
 from sdge_microgrid.eval.sb3_policy import make_sb3_policy
 
-from _common import ALGOS, load_configs, model_path
+from _common import ALGOS, env_kwargs_from_cfg, load_configs, model_path
 
 # Held-out weeks. High-risk starts lie inside synthetic high-rho bursts.
 NORMAL_STARTS = [100, 400, 800, 1200, 1600, 2000, 2400, 2800, 3200, 3600]
@@ -29,8 +29,9 @@ FIELDS = [
 ]
 
 
-def eval_controller(name, policy, data_dir, seed, rows) -> None:
-    env = gym.make(ENV_ID, data_dir=data_dir)
+def eval_controller(name, policy, data_dir, seed, rows, env_kwargs: dict | None = None) -> None:
+    kwargs = dict(env_kwargs or {})
+    env = gym.make(ENV_ID, data_dir=data_dir, **kwargs)
     for scenario, starts in (("normal", NORMAL_STARTS), ("highrisk", HIGHRISK_STARTS)):
         for start in starts:
             res = run_episode(
@@ -75,17 +76,18 @@ def main() -> None:
     data_dir = args.data_dir or cfg["data_dir"]
     results_dir = args.results_dir or cfg["results_dir"]
     seeds = [int(s) for s in args.seeds.split(",")]
+    env_kwargs = env_kwargs_from_cfg(cfg)
 
     rows: list[dict] = []
     for seed in seeds:
-        eval_controller("economic", economic_action, data_dir, seed, rows)
-        eval_controller("conservative", conservative_action, data_dir, seed, rows)
+        eval_controller("economic", economic_action, data_dir, seed, rows, env_kwargs)
+        eval_controller("conservative", conservative_action, data_dir, seed, rows, env_kwargs)
         for algo in ("ppo", "sac"):
             path = model_path(results_dir, algo, seed)
             if not path.exists():
                 continue
             model = ALGOS[algo].load(str(path))
-            eval_controller(algo, make_sb3_policy(model), data_dir, seed, rows)
+            eval_controller(algo, make_sb3_policy(model), data_dir, seed, rows, env_kwargs)
 
     out = Path(results_dir) / "tables"
     out.mkdir(parents=True, exist_ok=True)

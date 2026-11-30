@@ -107,3 +107,23 @@ def test_reserve_penalty_when_rho_high_and_soc_low():
     assert abs(info["c_reserve"] - 2.0) < 1e-9  # 10 * (0.55-0.35)
     assert abs(info["c_grid"] - 0.374) < 1e-9
     assert abs(r - (-(0.374 + 2.0))) < 1e-9
+
+
+def test_reserve_not_applied_while_islanded():
+    """Reserve is grid-tied + high-rho only (do not reinforce islanded hoarding)."""
+    _, info = compute_reward(
+        g=0.0,
+        p_crit=1.0,
+        p_flex=0.0,
+        u_shed=1.0,
+        p_pv=0.0,
+        p_batt=1.0,
+        c_buy=0.691,
+        w_flex=1.5,
+        w_crit=25.0,
+        soc=0.35,
+        rho=0.9,
+        w_reserve=10.0,
+        soc_reserve=0.55,
+    )
+    assert info["c_reserve"] == 0.0
