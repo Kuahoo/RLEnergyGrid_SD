@@ -39,15 +39,12 @@ if ! "$PY" -c "import numpy, pandas, citylearn, stable_baselines3" 2>/tmp/cl2023
   echo "---- import traceback (tail) ----"
   tail -n 20 /tmp/cl2023_import_err || true
   echo "----"
-  if grep -q "numpy.dtype size changed" /tmp/cl2023_import_err 2>/dev/null; then
-    echo "Detected numpy/pandas binary mismatch. Fix with:"
-    echo "  pip uninstall -y numpy pandas"
-    echo "  pip install 'numpy==1.23.5' 'pandas==1.5.3'"
-    echo "  pip install -r requirements-citylearn2023.txt"
+  if grep -q "numpy.dtype size changed\|binary incompatibility" /tmp/cl2023_import_err 2>/dev/null; then
+    echo "Detected numpy/pandas binary mismatch. Repair with:"
+    echo "  bash scripts/bootstrap_citylearn2023_venv.sh"
   else
     echo "Install/repair .venv-citylearn2023:"
-    echo "  source .venv-citylearn2023/bin/activate"
-    echo "  pip install -r requirements-citylearn2023.txt"
+    echo "  bash scripts/bootstrap_citylearn2023_venv.sh"
   fi
   exit 1
 fi

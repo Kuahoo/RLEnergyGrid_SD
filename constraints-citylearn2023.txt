@@ -1,0 +1,3 @@
+# Keep ABI-compatible pins for CityLearn==2.1b12 (Python 3.10).
+numpy==1.23.5
+pandas==1.5.3

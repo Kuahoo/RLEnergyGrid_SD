@@ -67,6 +67,6 @@ done
 echo "Finished under $RESULTS/ (failures=$failed)"
 echo "Logs: $RESULTS/logs/"
 if (( failed > 0 )); then
-  echo "Common fix on TIDE: pip install stable-baselines3 gymnasium shimmy inside .venv-citylearn2023"
+  echo "If numpy/pandas ABI errors: bash scripts/bootstrap_citylearn2023_venv.sh"
   exit 1
 fi
