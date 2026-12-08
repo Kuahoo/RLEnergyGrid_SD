@@ -1,0 +1,16 @@
+# Official CityLearn Challenge 2023 stack + SDG&E TOU-DR1 pricing overwrite.
+# Docs: https://www.citylearn.net/references.html
+# Dataset DOI: https://doi.org/10.18738/T8/SXFWTI
+#
+# Install:
+#   pip install 'CityLearn==2.1b12'
+#   # (Python 3.10 recommended; 3.12 may fail on pinned pandas wheels)
+#
+# Prepare:
+#   PYTHONPATH=src python scripts/prepare_citylearn_2023_sdge.py --smoke
+#
+citylearn_schema: data/raw/citylearn_challenge_2023_sdge/schema.json
+citylearn_version: "2.1b12"
+citylearn_phase: phase_2_local_evaluation
+# Outages: keep Challenge 2023 ReliabilityMetricsPowerOutage (PSPS stand-in)
+# Pricing: overwritten to SDG&E TOU-DR1 in prepare script

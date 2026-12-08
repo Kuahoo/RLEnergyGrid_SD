@@ -1,14 +1,4 @@
-# CityLearn Option B: Fontana (Challenge 2022 homes) + SDG&E TOU-DR1 + Challenge-2023 outages.
-# Prepare first:
-#   pip install 'sdge-microgrid[citylearn]'   # or: pip install CityLearn
-#   PYTHONPATH=src python scripts/prepare_citylearn_fontana_sdge.py --smoke
-#
-# Schema path (gitignored under data/raw/):
-citylearn_schema: data/raw/citylearn_fontana_sdge/schema.json
-citylearn_phase: "1"   # 1|2|3|all  (Fontana 2022 phases)
-central_agent: true
-# ReliabilityMetricsPowerOutage params (CityLearn 2023 defaults)
-saifi: 1.436
-caidi: 331.2
-outage_seed: 2023
-# Note: this path uses CityLearnEnv, not SDGEMicrogridPSPS-v0 data_dir.
+# Deprecated — use configs/citylearn_2023_sdge.yaml
+# Official stack: CityLearn==2.1b12 + Challenge 2023 dataset + SDG&E TOU-DR1.
+citylearn_schema: data/raw/citylearn_challenge_2023_sdge/schema.json
+citylearn_version: "2.1b12"

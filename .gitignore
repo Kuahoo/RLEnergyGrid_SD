@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-citylearn2023/
 venv/
 .env
 data/raw/

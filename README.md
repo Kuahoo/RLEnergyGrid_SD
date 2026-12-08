@@ -111,30 +111,35 @@ Until that pipeline is fully real (PV still may be proxy), the **default** path 
 (`generate_synthetic_data.py` → `data/processed/`) so tests/CI need no network.
 PPO results under `results_ppo_mix/` were trained on **synthetic** traces.
 
-## CityLearn Option B (Fontana + SDG&E TOU + CityLearn outages)
+## CityLearn Option B (official Challenge 2023 + SDG&E TOU)
 
-Uses **real Fontana, CA** ZNE home load/PV from CityLearn Challenge **2022**,
-**SDG&E TOU-DR1** pricing overwrite, and Challenge **2023**
-`ReliabilityMetricsPowerOutage` as the PSPS / islanding process.
+Uses the **official CityLearn Challenge 2023** stack
+([refs](https://www.citylearn.net/references.html)):
+
+- `pip install 'CityLearn==2.1b12'`
+- Dataset DOI: https://doi.org/10.18738/T8/SXFWTI (`citylearn_challenge_2023_phase_*`)
+- Keeps Challenge **stochastic power outages** as PSPS
+- Overwrites `pricing.csv` with **SDG&E TOU-DR1**
 
 ```bash
-pip install -e ".[citylearn]"
-PYTHONPATH=src python scripts/prepare_citylearn_fontana_sdge.py --smoke
-# schema: data/raw/citylearn_fontana_sdge/schema.json
-# config: configs/citylearn_fontana_sdge.yaml
+# Recommended: Python 3.10 venv (2.1b12 pins old pandas wheels)
+# See scripts/run_citylearn2023.sh for a helper, or:
+pip install 'CityLearn==2.1b12'
+PYTHONPATH=src python scripts/prepare_citylearn_2023_sdge.py --smoke
+# schema: data/raw/citylearn_challenge_2023_sdge/schema.json
+# config: configs/citylearn_2023_sdge.yaml
 ```
 
-Python:
+Python (CityLearn==2.1b12 returns gym-style `reset`/`step`):
 
 ```python
 from sdge_microgrid.citylearn_bridge import make_citylearn_env, sample_action
 env = make_citylearn_env()
-obs, info = env.reset()
-obs, reward, term, trunc, info = env.step(sample_action(env))
+obs = env.reset()  # not (obs, info)
+obs, reward, done, info = env.step(sample_action(env))
 ```
 
-This is a **parallel** experiment path (`CityLearnEnv`), not a drop-in replacement for
-`SDGEMicrogridPSPS-v0`.
+This is a **parallel** `CityLearnEnv` path, not a drop-in for `SDGEMicrogridPSPS-v0`.
 
 ## Backup plan
 

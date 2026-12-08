@@ -211,27 +211,31 @@ State per series: measured vs scaled system vs synthetic (especially ρ and any 
 
 ---
 
-## 8. CityLearn Option B (Fontana + SDG&E TOU + CityLearn outages)
+## 8. CityLearn Option B (official Challenge 2023 + SDG&E TOU)
 
 Parallel path using `CityLearnEnv` (not `SDGEMicrogridPSPS-v0` `data_dir`).
 
+Official stack ([CityLearn refs](https://www.citylearn.net/references.html)):
+
 | Piece | Source |
 |---|---|
-| Load + PV | **Fontana, CA** Sierra Crest ZNE homes — CityLearn Challenge **2022** (`citylearn_challenge_2022_phase_*`) |
-| Prices | Overwrite `pricing.csv` with **SDG&E TOU-DR1** (`C_BUY_ON_PEAK` / `C_BUY_SUPER_OFF`, `ON_PEAK_HOURS`) |
-| Outages / PSPS | Challenge **2023** `ReliabilityMetricsPowerOutage` (`saifi`/`caidi`) — stochastic islands as PSPS |
-| Weather / carbon | Bundled with Fontana dataset |
+| Simulator | **`CityLearn==2.1b12`** |
+| Dataset | **The CityLearn Challenge 2023** — DOI https://doi.org/10.18738/T8/SXFWTI (`citylearn_challenge_2023_phase_*`) |
+| Prices | Overwrite `pricing.csv` with **SDG&E TOU-DR1** |
+| Outages / PSPS | **Keep** Challenge 2023 `ReliabilityMetricsPowerOutage` (phase_3_* variants differ by outage `random_seed`) |
+| Weather / carbon | Bundled with Challenge 2023 |
 
 **Prepare:**
 ```bash
-pip install -e ".[citylearn]"
-PYTHONPATH=src python scripts/prepare_citylearn_fontana_sdge.py --smoke
-# → data/raw/citylearn_fontana_sdge/schema.json
+pip install 'CityLearn==2.1b12'   # prefer Python 3.10 venv; see scripts/run_citylearn2023.sh
+PYTHONPATH=src python scripts/prepare_citylearn_2023_sdge.py --smoke
+# → data/raw/citylearn_challenge_2023_sdge/schema.json
+# config: configs/citylearn_2023_sdge.yaml
 ```
 
-**Code:** `scripts/prepare_citylearn_fontana_sdge.py`, `src/sdge_microgrid/citylearn_bridge.py`, `configs/citylearn_fontana_sdge.yaml`.
+**Code:** `scripts/prepare_citylearn_2023_sdge.py`, `src/sdge_microgrid/citylearn_bridge.py`, `configs/citylearn_2023_sdge.yaml`.
 
-**Honesty note:** Fontana ≠ San Diego; outages are **reliability-metric stochastic**, not SDG&E PSPS event calendars. Energy traces are measured CA homes.
+**Honesty note:** Challenge 2023 sites ≠ San Diego feeder AMI; outages are **reliability-metric stochastic**, not SDG&E PSPS calendars. Pin `2.1b12` for challenge-comparable dynamics (later CityLearn may differ).
 
 ---
 
