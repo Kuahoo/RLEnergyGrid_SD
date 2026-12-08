@@ -1,11 +1,22 @@
-# Separate venv (.venv-citylearn2023), prefer Python 3.10.
+# Separate venv (.venv-citylearn2023), Python 3.10 only.
 #   python3.10 -m venv .venv-citylearn2023 && source .venv-citylearn2023/bin/activate
+#   pip install -U pip setuptools wheel
 #   pip install -r requirements-citylearn2023.txt
+#
+# If you see: numpy.dtype size changed / binary incompatibility:
+#   pip uninstall -y numpy pandas
+#   pip install 'numpy==1.23.5' 'pandas==1.5.3'
+#   pip install -r requirements-citylearn2023.txt
+
+# Pin numpy BEFORE pandas/SB3/torch so wheels match.
+numpy==1.23.5
+pandas==1.5.3
+
 CityLearn==2.1b12
-stable-baselines3==2.3.2
+gym==0.26.2
 gymnasium==0.29.1
 shimmy==1.3.0
-gym==0.26.2
-pandas==1.5.3
-numpy<1.24
+stable-baselines3==2.3.2
+simplejson
+requests
 torch

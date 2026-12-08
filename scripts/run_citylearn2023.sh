@@ -33,14 +33,22 @@ export PATH="${VENV}/bin:${PATH}"
 export PYTHONPATH="${ROOT}/src${PYTHONPATH:+:$PYTHONPATH}"
 unset PYTHONHOME || true
 
-# Fail fast with a clear message if SB3 missing (common on fresh TIDE venvs).
-if ! "$PY" -c "import citylearn, stable_baselines3" 2>/dev/null; then
-  echo "ERROR: CityLearn and/or stable-baselines3 not importable in $PY"
-  echo "Install into .venv-citylearn2023:"
-  echo "  source .venv-citylearn2023/bin/activate"
-  echo "  pip install 'stable-baselines3==2.3.2' gymnasium shimmy"
-  echo "  pip install 'CityLearn==2.1b12' || pip install --no-deps 'CityLearn==2.1b12'"
-  "$PY" -c "import citylearn, stable_baselines3" || true
+# Fail fast if core imports break (missing SB3 or numpy/pandas ABI mismatch).
+if ! "$PY" -c "import numpy, pandas, citylearn, stable_baselines3" 2>/tmp/cl2023_import_err; then
+  echo "ERROR: CityLearn stack not importable in $PY"
+  echo "---- import traceback (tail) ----"
+  tail -n 20 /tmp/cl2023_import_err || true
+  echo "----"
+  if grep -q "numpy.dtype size changed" /tmp/cl2023_import_err 2>/dev/null; then
+    echo "Detected numpy/pandas binary mismatch. Fix with:"
+    echo "  pip uninstall -y numpy pandas"
+    echo "  pip install 'numpy==1.23.5' 'pandas==1.5.3'"
+    echo "  pip install -r requirements-citylearn2023.txt"
+  else
+    echo "Install/repair .venv-citylearn2023:"
+    echo "  source .venv-citylearn2023/bin/activate"
+    echo "  pip install -r requirements-citylearn2023.txt"
+  fi
   exit 1
 fi
 
