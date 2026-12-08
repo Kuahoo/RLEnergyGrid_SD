@@ -4,7 +4,7 @@
 #   bash scripts/run_citylearn2023.sh scripts/prepare_citylearn_2023_sdge.py --smoke
 #   DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_citylearn2023_parallel.sh 0,1,2,3,4
 
-citylearn_schema: data/raw/citylearn_challenge_2023_sdge/schema.json
+citylearn_schema: data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json
 results_dir: results_ppo_citylearn2023
 device: cpu
 train_timesteps: 200000

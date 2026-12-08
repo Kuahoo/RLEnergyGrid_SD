@@ -9,7 +9,7 @@
 # Prepare:
 #   PYTHONPATH=src python scripts/prepare_citylearn_2023_sdge.py --smoke
 #
-citylearn_schema: data/raw/citylearn_challenge_2023_sdge/schema.json
+citylearn_schema: data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json
 citylearn_version: "2.1b12"
 citylearn_phase: phase_2_local_evaluation
 # Outages: keep Challenge 2023 ReliabilityMetricsPowerOutage (PSPS stand-in)

@@ -11,12 +11,14 @@ TIMESTEPS="${3:-200000}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-SCHEMA="${CITYLEARN_SCHEMA:-data/raw/citylearn_challenge_2023_sdge/schema.json}"
+SCHEMA="${CITYLEARN_SCHEMA:-data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json}"
 RESULTS="${RESULTS_DIR:-results_ppo_citylearn2023}"
 
 if [[ ! -f "$SCHEMA" ]]; then
   echo "Preparing Challenge 2023 schema…"
-  bash scripts/run_citylearn2023.sh scripts/prepare_citylearn_2023_sdge.py
+  bash scripts/run_citylearn2023.sh scripts/prepare_citylearn_2023_sdge.py \
+    --out data/raw/citylearn_challenge_2023_sdge --central-agent
+  SCHEMA="data/raw/citylearn_challenge_2023_sdge/schema.json"
 fi
 
 mkdir -p "$RESULTS/logs"

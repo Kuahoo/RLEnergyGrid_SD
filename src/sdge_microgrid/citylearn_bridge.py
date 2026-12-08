@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-DEFAULT_SCHEMA = Path("data/raw/citylearn_challenge_2023_sdge/schema.json")
+DEFAULT_SCHEMA = Path("data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json")
 CITYLEARN_PIN = "2.1b12"
 
 

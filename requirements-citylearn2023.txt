@@ -1,0 +1,11 @@
+# Separate venv (.venv-citylearn2023), prefer Python 3.10.
+#   python3.10 -m venv .venv-citylearn2023 && source .venv-citylearn2023/bin/activate
+#   pip install -r requirements-citylearn2023.txt
+CityLearn==2.1b12
+stable-baselines3==2.3.2
+gymnasium==0.29.1
+shimmy==1.3.0
+gym==0.26.2
+pandas==1.5.3
+numpy<1.24
+torch

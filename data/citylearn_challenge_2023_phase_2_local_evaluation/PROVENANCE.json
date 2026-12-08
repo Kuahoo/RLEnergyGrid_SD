@@ -1,0 +1,9 @@
+{
+  "schema": "data/raw/citylearn_challenge_2023_sdge/schema.json",
+  "base_dataset": "citylearn_challenge_2023_phase_2_local_evaluation",
+  "citylearn": "2.1b12",
+  "dataverse": "https://doi.org/10.18738/T8/SXFWTI",
+  "n_buildings": 3,
+  "pricing": "SDG&E TOU-DR1",
+  "outages": "Challenge 2023 stochastic power outage (unchanged)"
+}

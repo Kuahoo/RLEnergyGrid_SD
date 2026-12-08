@@ -22,8 +22,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
         "--schema",
-        default="data/raw/citylearn_challenge_2023_sdge/schema.json",
-        help="Prepared Challenge-2023 schema (SDG&E TOU overwrite)",
+        default="data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json",
+        help="Challenge-2023 schema (bundled or prepared under data/raw/…)",
     )
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--timesteps", type=int, default=200_000)

@@ -101,14 +101,14 @@ def _dataset_root_from_citylearn(name: str) -> Path:
 
 
 def _fallback_cache_roots(name: str) -> list[Path]:
-    """Prefer Dataverse-style extracts; avoid CityLearn≥3 snake_case caches (break 2.1b12)."""
+    """Prefer bundled / Dataverse extracts; CityLearn≥3 caches need conversion."""
     repo_raw = Path("data/raw")
     home = Path.home() / ".cache" / "citylearn"
     return [
+        Path("data/citylearn_challenge_2023_phase_2_local_evaluation"),  # committed bundle
         repo_raw / "citylearn_challenge_2023_official",
         repo_raw / name,
         home / "challenge_2023" / name,
-        # Last resort: bundled 2.1b12 package data (2022 only) / modern caches
         home / "v3.9.3" / "datasets" / name,
         home / "datasets" / name,
         home / name,
@@ -122,14 +122,18 @@ def locate_source(name: str, src: Path | None) -> Path:
             raise FileNotFoundError(f"No schema.json under {root}")
         return root
 
-    # Prefer local official Dataverse extract (tab headers) for phase_2_local.
+    bundled = Path("data/citylearn_challenge_2023_phase_2_local_evaluation")
+    if name.endswith("phase_2_local_evaluation") and (bundled / "schema.json").exists():
+        print(f"Using committed Challenge-2023 bundle at {bundled}")
+        return bundled
+
     official = Path("data/raw/citylearn_challenge_2023_official")
     if name.endswith("phase_2_local_evaluation") and (official / "schema.json").exists():
         print(f"Using official Dataverse extract at {official}")
         return official
 
     for cand in _fallback_cache_roots(name):
-        if cand == official:
+        if cand in (bundled, official):
             continue
         if (cand / "schema.json").exists() and (
             any(cand.glob("Building_*.tab")) or any(cand.glob("Building_*.csv"))
@@ -186,6 +190,97 @@ def materialize_csvs(out_dir: Path) -> list[Path]:
     return buildings
 
 
+def _is_snake_case_building(df: pd.DataFrame) -> bool:
+    cols = set(df.columns)
+    return "non_shiftable_load" in cols or "indoor_dry_bulb_temperature" in cols
+
+
+def convert_snake_case_csvs_for_21b12(out_dir: Path) -> None:
+    """Rewrite CityLearn≥3 snake_case CSVs to 2.1b12 positional layout.
+
+    2.1b12 loads with ``EnergySimulation(*df.values.T)``. Modern caches include
+    both cooling and heating setpoints, which shifts ``hvac_mode`` and crashes.
+    """
+    for path in sorted(out_dir.glob("Building_*.csv")):
+        df = pd.read_csv(path)
+        if not _is_snake_case_building(df):
+            continue
+        # Drop heating setpoint so set_point + hvac_mode align with 2.1b12 args.
+        if "indoor_dry_bulb_temperature_heating_set_point" in df.columns:
+            if "indoor_dry_bulb_temperature_cooling_set_point" in df.columns:
+                df = df.rename(
+                    columns={
+                        "indoor_dry_bulb_temperature_cooling_set_point": (
+                            "indoor_dry_bulb_temperature_set_point"
+                        )
+                    }
+                )
+            df = df.drop(columns=["indoor_dry_bulb_temperature_heating_set_point"])
+        # Ensure optional power_outage column exists (zeros) if missing.
+        if "power_outage" not in df.columns and "hvac_mode" in df.columns:
+            pass  # fine — 2.1b12 fills zeros
+        df.to_csv(path, index=False)
+        print(f"Converted snake_case building CSV for 2.1b12: {path.name}")
+
+    # Weather: snake_case predicted_1/2/3 is already positional-compatible; leave as-is.
+    carbon = out_dir / "carbon_intensity.csv"
+    if carbon.exists():
+        cdf = pd.read_csv(carbon)
+        if "kg_CO2/kWh" not in cdf.columns:
+            # CityLearn≥3 uses carbon_intensity; 2.1b12 indexes kg_CO2/kWh by name.
+            col = "carbon_intensity" if "carbon_intensity" in cdf.columns else cdf.columns[0]
+            cdf = cdf.rename(columns={col: "kg_CO2/kWh"})
+            cdf.to_csv(carbon, index=False)
+            print("Renamed carbon column → kg_CO2/kWh for CityLearn==2.1b12")
+
+
+def normalize_schema_dynamics_for_21b12(schema: dict) -> dict:
+    """CityLearn≥3 may ship flat ``dynamics``; 2.1b12 expects cooling/heating keys."""
+    schema = json.loads(json.dumps(schema))
+    for _name, building in schema.get("buildings", {}).items():
+        dyn = building.get("dynamics")
+        if not isinstance(dyn, dict):
+            continue
+        if "cooling" in dyn and "heating" in dyn:
+            continue
+        if "type" not in dyn:
+            continue
+        attrs = dict(dyn.get("attributes") or {})
+        names = list(attrs.get("input_observation_names") or [])
+        names = [
+            (
+                "indoor_dry_bulb_temperature_set_point"
+                if n
+                in (
+                    "indoor_dry_bulb_temperature_cooling_set_point",
+                    "indoor_dry_bulb_temperature_heating_set_point",
+                )
+                else n
+            )
+            for n in names
+        ]
+        attrs["input_observation_names"] = names
+        cool_attrs = json.loads(json.dumps(attrs))
+        heat_attrs = json.loads(json.dumps(attrs))
+        # Match demand channel to mode.
+        cool_names = [
+            "cooling_demand" if n == "heating_demand" else n
+            for n in cool_attrs.get("input_observation_names", [])
+        ]
+        heat_names = [
+            "heating_demand" if n == "cooling_demand" else n
+            for n in heat_attrs.get("input_observation_names", [])
+        ]
+        cool_attrs["input_observation_names"] = cool_names
+        heat_attrs["input_observation_names"] = heat_names
+        building["dynamics"] = {
+            "cooling": {"type": dyn["type"], "attributes": cool_attrs},
+            "heating": {"type": dyn["type"], "attributes": heat_attrs},
+        }
+        print(f"Normalized dynamics → cooling/heating for {_name}")
+    return schema
+
+
 def prepare(
     out_dir: Path,
     *,
@@ -201,14 +296,20 @@ def prepare(
     shutil.copytree(source, out_dir)
 
     buildings = materialize_csvs(out_dir)
+    convert_snake_case_csvs_for_21b12(out_dir)
+    buildings = sorted(out_dir.glob("Building_*.csv"))
     write_sdge_tou_pricing(buildings[0], out_dir / "pricing.csv")
 
     schema_path = out_dir / "schema.json"
     schema = json.loads(schema_path.read_text())
+    schema = normalize_schema_dynamics_for_21b12(schema)
 
     # Official 2023 already enables ReliabilityMetricsPowerOutage — keep as PSPS.
     if central_agent is not None:
         schema["central_agent"] = bool(central_agent)
+    else:
+        # PPO wrapper expects a single central obs/action space.
+        schema["central_agent"] = True
 
     # Ensure power_outage observation is active (Challenge 2023 default).
     obs = schema.setdefault("observations", {})
