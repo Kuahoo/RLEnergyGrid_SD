@@ -1,0 +1,15 @@
+# SAC on real traces (partner lane). Stack: default + real_data + sac_real
+# Or: --config configs/real_data.yaml --config configs/sac_real.yaml
+results_dir: results_sac_real
+device: cuda
+resume: false
+data_dir: data/processed_real
+scenario: mix
+highrisk_prob: 0.6
+island_survival_shield: true
+w_flex: 1.0
+w_crit: 100.0
+w_flex_island: 0.1
+w_reserve: 15.0
+soc_reserve: 0.75
+rho_reserve_threshold: 0.25

@@ -11,6 +11,10 @@ See [`docs/context/TIDE.md`](../docs/context/TIDE.md).
 5. Train one seed: `bash tide/launch_ppo_seed.sh 0` or `bash tide/launch_sac_seed.sh 0`.
 6. **PPO mix (from scratch, survival curriculum):** `bash tide/launch_ppo_mix_seed.sh 0`
    → writes under `results_ppo_mix/`. Gate Seed 0 before Seeds 1–4.
+7. **Real-data crunch (parallel PPO on CPU):** open
+   `notebooks/tide_real_data_parallel_train.ipynb` or:
+   `DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_mix_real_parallel.sh 0,2,3,6,7`
+   → `results_ppo_mix_real/`. SAC: `tide/launch_sac_real_seed.sh` (1× L40 per seed).
 7. **Fine-tune** (resume path; often ineffective if policy already collapsed):
    `bash tide/launch_finetune_ppo_seed.sh 0` / `bash tide/launch_finetune_sac_seed.sh 0`
    → writes under `results_finetune/`.

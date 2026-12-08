@@ -98,12 +98,43 @@ RL normal-week bills > 15% lower than the conservative baseline.
 > the pipeline end to end; their hypothesis numbers are not experimental
 > findings. Regenerate on TIDE, then rerun the evaluation commands above.
 
-## Optional real data
+## Real San Diego data (planned default for experiments)
 
-Place NREL PVWatts and OpenEI TMY3 CSVs in `data/raw/` and use
-`sdge_microgrid.data.preprocess` (`preprocess_pvwatts`,
-`preprocess_openei_residential`) to build traces. The default pipeline is
-synthetic so tests and CI need no network access.
+Plan: [`docs/superpowers/plans/2026-12-08-real-san-diego-data.md`](docs/superpowers/plans/2026-12-08-real-san-diego-data.md).
+
+1. Place NREL PVWatts + OpenEI TMY3 CSVs in `data/raw/` (gitignored).
+2. Build `data/processed_real/` via `scripts/build_real_processed.py`
+   (parsers in `sdge_microgrid.data.preprocess`).
+3. Point training/eval at `data_dir: data/processed_real` (config overlay).
+
+Until that pipeline is fully real (PV still may be proxy), the **default** path remains synthetic
+(`generate_synthetic_data.py` → `data/processed/`) so tests/CI need no network.
+PPO results under `results_ppo_mix/` were trained on **synthetic** traces.
+
+## CityLearn Option B (Fontana + SDG&E TOU + CityLearn outages)
+
+Uses **real Fontana, CA** ZNE home load/PV from CityLearn Challenge **2022**,
+**SDG&E TOU-DR1** pricing overwrite, and Challenge **2023**
+`ReliabilityMetricsPowerOutage` as the PSPS / islanding process.
+
+```bash
+pip install -e ".[citylearn]"
+PYTHONPATH=src python scripts/prepare_citylearn_fontana_sdge.py --smoke
+# schema: data/raw/citylearn_fontana_sdge/schema.json
+# config: configs/citylearn_fontana_sdge.yaml
+```
+
+Python:
+
+```python
+from sdge_microgrid.citylearn_bridge import make_citylearn_env, sample_action
+env = make_citylearn_env()
+obs, info = env.reset()
+obs, reward, term, trunc, info = env.step(sample_action(env))
+```
+
+This is a **parallel** experiment path (`CityLearnEnv`), not a drop-in replacement for
+`SDGEMicrogridPSPS-v0`.
 
 ## Backup plan
 

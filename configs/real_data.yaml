@@ -1,0 +1,3 @@
+# Point training/eval at real (or proxy-real) processed traces.
+# Stack with ppo_mix: --config configs/real_data.yaml --config configs/ppo_mix.yaml
+data_dir: data/processed_real

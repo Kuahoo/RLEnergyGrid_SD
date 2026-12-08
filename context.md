@@ -106,5 +106,5 @@ PYTHONPATH=src python scripts/check_hypotheses.py --results-dir results_ppo_mix
 
 - Package and plan are in place; notebook is the interactive path for TIDE.
 - `results/` holds completed 1e6-step CUDA base models; `results_finetune/` is resumed fine-tunes; `results_ppo_mix/` is from-scratch survival PPO.
-- Optional real data: NREL PVWatts + OpenEI under `data/raw/` via `data/preprocess.py`; default is synthetic for offline tests.
+- **Next data plan:** switch experiments to real San Diego PV/load — see [`docs/superpowers/plans/2026-12-08-real-san-diego-data.md`](docs/superpowers/plans/2026-12-08-real-san-diego-data.md). Keep synthetic for CI; ρ may stay synthetic (Option A) until a fire-weather series is wired.
 - Backup if continuous control stalls: 6 discrete modes + DQN, or fix g=1 (grid-tied TOU only).

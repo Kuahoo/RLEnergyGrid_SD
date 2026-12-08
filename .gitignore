@@ -17,3 +17,6 @@ build/
 docs/ppo_partner_report.md
 docs/superpowers/plans/2026-11-28-ppo-survival-update.md
 
+results_ppo_mix_real/
+results_sac_real/
+data/processed_real/

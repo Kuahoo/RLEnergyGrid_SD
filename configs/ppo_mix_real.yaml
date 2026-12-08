@@ -1,0 +1,29 @@
+# PPO mix + island shield on real San Diego traces (time-crunch path).
+# Usage:
+#   bash tide/launch_ppo_mix_real_seed.sh 0
+#   bash tide/launch_ppo_mix_real_parallel.sh 0,2,3,6,7
+
+train_timesteps: 1000000
+results_dir: results_ppo_mix_real
+device: cpu
+resume: false
+
+data_dir: data/processed_real
+
+scenario: mix
+highrisk_prob: 0.6
+island_survival_shield: true
+w_flex: 1.0
+w_crit: 100.0
+w_flex_island: 0.1
+w_reserve: 15.0
+soc_reserve: 0.75
+rho_reserve_threshold: 0.25
+
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 2048
+  batch_size: 128
+  n_epochs: 10
+  ent_coef: 0.01
+  clip_range: 0.2
