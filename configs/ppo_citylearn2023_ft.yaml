@@ -1,0 +1,22 @@
+# Fine-tune CityLearn Challenge 2023 PPO with SDG&E-proxy shaped reward.
+# Resume from results_ppo_citylearn2023/seed_*/ppo_citylearn2023.zip
+#
+#   bash tide/launch_ppo_citylearn2023_finetune_parallel.sh 0,1,2,3,4
+
+citylearn_schema: data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json
+results_dir: results_ppo_citylearn2023_ft
+resume_results_dir: results_ppo_citylearn2023
+device: cpu
+train_timesteps: 100000
+
+shaped_reward: true
+w_bill: 0.1
+w_surv: 10.0
+
+ppo:
+  learning_rate: 1.0e-4
+  n_steps: 2048
+  batch_size: 64
+  n_epochs: 10
+  ent_coef: 0.01
+  gamma: 0.99

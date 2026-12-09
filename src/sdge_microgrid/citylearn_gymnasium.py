@@ -18,14 +18,59 @@ def _as_float32_vec(x: Any) -> np.ndarray:
     return x.reshape(-1)
 
 
+def _series_last(value: Any) -> float:
+    if hasattr(value, "__len__") and not isinstance(value, (str, bytes)):
+        if len(value) == 0:
+            return 0.0
+        return float(value[-1])
+    return float(value)
+
+
+def extract_sdge_step_info(citylearn_env: Any) -> dict[str, float]:
+    """SDG&E-proxy fields from CityLearn buildings after a step.
+
+    - ``g``: 1.0 grid-up, 0.0 if any building reports ``power_outage``
+    - ``p_crit`` / ``l_crit``: non-shiftable demand / unmet during outage buildings
+    - ``c_grid``: sum of ``net_electricity_consumption_cost`` (SDG&E TOU baked in)
+    """
+    p_crit = 0.0
+    l_crit = 0.0
+    c_grid = 0.0
+    any_outage = False
+    for building in citylearn_env.buildings:
+        ns = _series_last(building.non_shiftable_load)
+        ets = _series_last(building.energy_to_non_shiftable_load)
+        c_grid += _series_last(building.net_electricity_consumption_cost)
+        if bool(building.power_outage):
+            any_outage = True
+            p_crit += ns
+            l_crit += max(0.0, ns - ets)
+    return {
+        "g": 0.0 if any_outage else 1.0,
+        "p_crit": p_crit,
+        "l_crit": l_crit,
+        "c_grid": c_grid,
+    }
+
+
 class CityLearnGymnasiumEnv(Env):
     """Flatten central-agent CityLearn (gym) into a single Gymnasium Box env."""
 
     metadata = {"render_modes": []}
 
-    def __init__(self, citylearn_env: Any) -> None:
+    def __init__(
+        self,
+        citylearn_env: Any,
+        *,
+        shaped_reward: bool = False,
+        w_bill: float = 0.1,
+        w_surv: float = 10.0,
+    ) -> None:
         super().__init__()
         self.env = citylearn_env
+        self.shaped_reward = bool(shaped_reward)
+        self.w_bill = float(w_bill)
+        self.w_surv = float(w_surv)
 
         obs_space = citylearn_env.observation_space
         act_space = citylearn_env.action_space
@@ -83,7 +128,19 @@ class CityLearnGymnasiumEnv(Env):
         else:
             reward = float(reward)
 
+        metrics = extract_sdge_step_info(self.env)
         info = dict(info or {})
+        info.update(metrics)
+        info["reward_citylearn"] = reward
+
+        if self.shaped_reward:
+            reward = (
+                reward
+                + self.w_bill * (-metrics["c_grid"])
+                + self.w_surv * (-metrics["l_crit"])
+            )
+        info["reward"] = float(reward)
+
         return _as_float32_vec(obs), reward, bool(terminated), bool(truncated), info
 
     def close(self) -> None:
