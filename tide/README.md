@@ -15,6 +15,9 @@ See [`docs/context/TIDE.md`](../docs/context/TIDE.md).
    `notebooks/tide_real_data_parallel_train.ipynb` or:
    `DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_mix_real_parallel.sh 0,2,3,6,7`
    → `results_ppo_mix_real/`. SAC: `tide/launch_sac_real_seed.sh` (1× L40 per seed).
+8. **CityLearn Challenge 2023 PPO (CPU parallel):** prepare then
+   `DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_citylearn2023_parallel.sh 0,1,2,3,4`
+   → `results_ppo_citylearn2023/` (needs `.venv-citylearn2023` / `CityLearn==2.1b12`).
 7. **Fine-tune** (resume path; often ineffective if policy already collapsed):
    `bash tide/launch_finetune_ppo_seed.sh 0` / `bash tide/launch_finetune_sac_seed.sh 0`
    → writes under `results_finetune/`.

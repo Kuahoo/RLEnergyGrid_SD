@@ -141,6 +141,19 @@ obs, reward, done, info = env.step(sample_action(env))
 
 This is a **parallel** `CityLearnEnv` path, not a drop-in for `SDGEMicrogridPSPS-v0`.
 
+**TIDE — PPO all seeds (CPU parallel):**
+```bash
+# once per machine (repairs numpy/pandas ABI issues too):
+bash scripts/bootstrap_citylearn2023_venv.sh
+source .venv-citylearn2023/bin/activate
+
+DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_citylearn2023_parallel.sh 0,1,2,3,4
+```
+Uses committed schema `data/citylearn_challenge_2023_phase_2_local_evaluation/`.  
+Single seed: `bash tide/launch_ppo_citylearn2023_seed.sh 0`  
+Results: `results_ppo_citylearn2023/seed_<n>/`  
+If jobs fail, check `results_ppo_citylearn2023/logs/*.log` (parallel launcher now prints tails).
+
 ## Backup plan
 
 If continuous control stalls: (1) discretize to six operating modes and train DQN,
