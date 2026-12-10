@@ -48,7 +48,14 @@ def main() -> None:
     ap.add_argument(
         "--shaped-reward",
         action="store_true",
-        help="Add bill + unmet-outage shaping on top of CityLearn reward.",
+        help="Use SDG&E-proxy reward (see --reward-mode) instead of raw CityLearn.",
+    )
+    ap.add_argument(
+        "--reward-mode",
+        default="outage_gated",
+        choices=("additive", "outage_gated"),
+        help="outage_gated: island=-w_surv*l_crit, grid=-w_bill*c_grid (no CityLearn "
+        "term). additive (legacy): r_cl + w_bill*(-c_grid) + w_surv*(-l_crit).",
     )
     ap.add_argument("--w-bill", type=float, default=0.1)
     ap.add_argument("--w-surv", type=float, default=10.0)
@@ -85,6 +92,7 @@ def main() -> None:
                 "challenge": "2023",
                 "resume": str(resume_path) if resume_path else "",
                 "shaped_reward": bool(args.shaped_reward),
+                "reward_mode": args.reward_mode,
                 "w_bill": args.w_bill,
                 "w_surv": args.w_surv,
             },
@@ -99,6 +107,7 @@ def main() -> None:
             CityLearnGymnasiumEnv(
                 raw,
                 shaped_reward=args.shaped_reward,
+                reward_mode=args.reward_mode,
                 w_bill=args.w_bill,
                 w_surv=args.w_surv,
             )
@@ -143,7 +152,9 @@ def main() -> None:
 
     print(
         f"PPO CityLearn2023 seed={args.seed} timesteps={args.timesteps} "
-        f"device={args.device} shaped={args.shaped_reward} schema={schema}"
+        f"device={args.device} shaped={args.shaped_reward} "
+        f"reward_mode={args.reward_mode if args.shaped_reward else 'citylearn'} "
+        f"schema={schema}"
     )
     model.learn(
         total_timesteps=args.timesteps,
@@ -192,11 +203,13 @@ def main() -> None:
             bill=float(summary["weekly_net_economic_cost"]),
             island_hours=float(summary["island_hours"]),
             notes=(
-                f"w_bill={args.w_bill} w_surv={args.w_surv} lr={args.learning_rate} "
+                f"reward_mode={args.reward_mode} w_bill={args.w_bill} "
+                f"w_surv={args.w_surv} lr={args.learning_rate} "
                 f"device={args.device} resume={resume_path or ''}"
             ),
             extra={
                 "shaped_reward": bool(args.shaped_reward),
+                "reward_mode": args.reward_mode,
                 "w_bill": args.w_bill,
                 "w_surv": args.w_surv,
                 "learning_rate": args.learning_rate,

@@ -1,6 +1,16 @@
-# Round-2 fine-tune: resume FT1, stronger survival shaping (FT1 w_surv=10 flat).
+# Round-2 fine-tune: outage-gated SDG&E-proxy reward (additive shaping was flat).
+#   island:  r = -w_surv * l_crit      (survival only)
+#   grid-up: r = -w_bill * c_grid      (bill only; no CityLearn term)
+#
+# Smoke first:
+#   RESUME_RESULTS_DIR=results_ppo_citylearn2023_ft \
+#   SWEEP_RESULTS_DIR=results_ppo_citylearn2023_ft_sweep_v2 \
+#   REWARD_MODE=outage_gated TIMESTEPS=8192 \
+#     bash tide/launch_ppo_citylearn2023_ft_sweep.sh
+#
+# Then long run with winning knobs:
 #   RESUME_RESULTS_DIR=results_ppo_citylearn2023_ft RESULTS_DIR=results_ppo_citylearn2023_ft2 \
-#   W_SURV=50 W_BILL=0.05 FT_LR=5e-5 TIMESTEPS=100000 \
+#   REWARD_MODE=outage_gated W_SURV=<best> W_BILL=<best> FT_LR=<best> TIMESTEPS=100000 \
 #   DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_citylearn2023_finetune_parallel.sh 0,1,2,3,4
 
 citylearn_schema: data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json
@@ -10,13 +20,14 @@ device: cpu
 train_timesteps: 100000
 
 shaped_reward: true
-w_bill: 0.05
-w_surv: 50.0
+reward_mode: outage_gated
+w_bill: 0.01
+w_surv: 1.0
 
 ppo:
   learning_rate: 5.0e-5
   n_steps: 2048
   batch_size: 64
   n_epochs: 10
-  ent_coef: 0.02
+  ent_coef: 0.01
   gamma: 0.99

@@ -63,12 +63,18 @@ class CityLearnGymnasiumEnv(Env):
         citylearn_env: Any,
         *,
         shaped_reward: bool = False,
+        reward_mode: str = "outage_gated",
         w_bill: float = 0.1,
         w_surv: float = 10.0,
     ) -> None:
         super().__init__()
         self.env = citylearn_env
         self.shaped_reward = bool(shaped_reward)
+        if reward_mode not in ("additive", "outage_gated"):
+            raise ValueError(
+                f"reward_mode must be 'additive' or 'outage_gated'; got {reward_mode!r}"
+            )
+        self.reward_mode = reward_mode
         self.w_bill = float(w_bill)
         self.w_surv = float(w_surv)
 
@@ -134,11 +140,20 @@ class CityLearnGymnasiumEnv(Env):
         info["reward_citylearn"] = reward
 
         if self.shaped_reward:
-            reward = (
-                reward
-                + self.w_bill * (-metrics["c_grid"])
-                + self.w_surv * (-metrics["l_crit"])
-            )
+            if self.reward_mode == "outage_gated":
+                # Island: survival only. Grid-up: bill only. CityLearn reward
+                # excluded from training (kept in info for debugging).
+                if metrics["g"] < 0.5:
+                    reward = -self.w_surv * metrics["l_crit"]
+                else:
+                    reward = -self.w_bill * metrics["c_grid"]
+            else:  # additive (legacy)
+                reward = (
+                    reward
+                    + self.w_bill * (-metrics["c_grid"])
+                    + self.w_surv * (-metrics["l_crit"])
+                )
+            info["reward_mode"] = self.reward_mode
         info["reward"] = float(reward)
 
         return _as_float32_vec(obs), reward, bool(terminated), bool(truncated), info

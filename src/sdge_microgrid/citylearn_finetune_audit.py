@@ -73,15 +73,14 @@ def append_audit(
 
     text = log_md.read_text(encoding="utf-8")
     if _TABLE_SEP in text:
-        # Insert after last table row in the first Run log table.
-        marker = "## How to append"
-        if marker in text:
-            head, tail = text.split(marker, 1)
-            if not head.rstrip().endswith("|"):
-                head = head.rstrip() + "\n"
-            log_md.write_text(head.rstrip() + "\n" + row + "\n\n" + marker + tail, encoding="utf-8")
-        else:
-            log_md.write_text(text.rstrip() + "\n" + row + "\n", encoding="utf-8")
+        # Insert after the last contiguous row of the first Run log table.
+        lines = text.splitlines()
+        sep_idx = next(i for i, l in enumerate(lines) if l.strip() == _TABLE_SEP)
+        end = sep_idx + 1
+        while end < len(lines) and lines[end].lstrip().startswith("|"):
+            end += 1
+        lines.insert(end, row)
+        log_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     else:
         log_md.write_text(
             text.rstrip()

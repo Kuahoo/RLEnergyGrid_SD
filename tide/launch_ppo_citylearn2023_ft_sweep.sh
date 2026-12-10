@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Short fine-tune hyperparameter smokes before committing to long runs.
 #
-# Default: seed 0, 8192 steps, resume from FT1 (or base if unset).
+# Default: seed 0, 8192 steps, outage_gated reward, resume from FT1.
 # Each trial writes its own results dir and is eval'd + audit-logged.
 #
-#   # from FT1 checkpoints:
+#   # gated re-smoke (default):
 #   RESUME_RESULTS_DIR=results_ppo_citylearn2023_ft \
 #     bash tide/launch_ppo_citylearn2023_ft_sweep.sh
 #
@@ -12,8 +12,12 @@
 #   RESUME_RESULTS_DIR=results_ppo_citylearn2023 \
 #     bash tide/launch_ppo_citylearn2023_ft_sweep.sh
 #
+#   # legacy additive shaping:
+#   REWARD_MODE=additive SWEEP_RESULTS_DIR=results_ppo_citylearn2023_ft_sweep \
+#     bash tide/launch_ppo_citylearn2023_ft_sweep.sh
+#
 #   # custom grid (space-separated trials: w_surv,w_bill,lr):
-#   TRIALS="10,0.1,1e-4 50,0.05,5e-5 100,0.01,5e-5 200,0.0,3e-5" \
+#   TRIALS="1,0.01,5e-5 5,0.01,5e-5 20,0.01,3e-5 50,0.0,3e-5" \
 #   TIMESTEPS=16384 SEED=0 \
 #     bash tide/launch_ppo_citylearn2023_ft_sweep.sh
 set -euo pipefail
@@ -24,28 +28,30 @@ SEED="${SEED:-0}"
 DEVICE="${DEVICE:-cpu}"
 TIMESTEPS="${TIMESTEPS:-8192}"
 RESUME_ROOT="${RESUME_RESULTS_DIR:-results_ppo_citylearn2023_ft}"
-SWEEP_ROOT="${SWEEP_RESULTS_DIR:-results_ppo_citylearn2023_ft_sweep}"
+SWEEP_ROOT="${SWEEP_RESULTS_DIR:-results_ppo_citylearn2023_ft_sweep_v2}"
 SCHEMA="${CITYLEARN_SCHEMA:-data/citylearn_challenge_2023_phase_2_local_evaluation/schema.json}"
+REWARD_MODE="${REWARD_MODE:-outage_gated}"
 
-# w_surv,w_bill,lr
-TRIALS="${TRIALS:-10,0.1,1e-4 50,0.05,5e-5 100,0.01,5e-5 200,0.0,3e-5}"
+# w_surv,w_bill,lr — scaled for outage_gated (reward is pure -w*term, no CityLearn)
+TRIALS="${TRIALS:-1,0.01,5e-5 5,0.01,5e-5 20,0.01,3e-5 50,0.0,3e-5}"
 
 mkdir -p "$SWEEP_ROOT/logs"
 export PYTHONUNBUFFERED=1
 export CITYLEARN_SCHEMA="$SCHEMA"
 export RESUME_RESULTS_DIR="$RESUME_ROOT"
+export REWARD_MODE
 
-echo "FT sweep seed=$SEED timesteps=$TIMESTEPS resume=$RESUME_ROOT → $SWEEP_ROOT"
+echo "FT sweep seed=$SEED timesteps=$TIMESTEPS reward_mode=$REWARD_MODE resume=$RESUME_ROOT → $SWEEP_ROOT"
 echo "Trials: $TRIALS"
 
 summary_csv="$SWEEP_ROOT/sweep_summary.csv"
 if [[ ! -f "$summary_csv" ]]; then
-  echo "trial_id,w_surv,w_bill,lr,timesteps,seed,survival,bill,island_hours,results_dir" >"$summary_csv"
+  echo "trial_id,reward_mode,w_surv,w_bill,lr,timesteps,seed,survival,bill,island_hours,results_dir" >"$summary_csv"
 fi
 
 for trial in $TRIALS; do
   IFS=',' read -r W_SURV W_BILL FT_LR <<<"$trial"
-  tag="wsurv${W_SURV}_wbill${W_BILL}_lr${FT_LR}_t${TIMESTEPS}"
+  tag="${REWARD_MODE}_wsurv${W_SURV}_wbill${W_BILL}_lr${FT_LR}_t${TIMESTEPS}"
   tag="${tag//./p}"   # 0.05 → 0p05 for safer paths
   out="$SWEEP_ROOT/$tag"
   log="$SWEEP_ROOT/logs/${tag}_seed_${SEED}.log"
@@ -72,12 +78,12 @@ print(m['critical_survival_rate'], m['weekly_net_economic_cost'], m['island_hour
   else
     surv=""; bill=""; isl=""
   fi
-  echo "$tag,$W_SURV,$W_BILL,$FT_LR,$TIMESTEPS,$SEED,$surv,$bill,$isl,$out" >>"$summary_csv"
+  echo "$tag,$REWARD_MODE,$W_SURV,$W_BILL,$FT_LR,$TIMESTEPS,$SEED,$surv,$bill,$isl,$out" >>"$summary_csv"
   echo "  survival=${surv:-?} bill=${bill:-?} → $out"
 done
 
 echo "Done. Summary: $summary_csv"
 echo "Pick best survival (or bill tradeoff), then long-run:"
 echo "  RESUME_RESULTS_DIR=$RESUME_ROOT RESULTS_DIR=results_ppo_citylearn2023_ft2 \\"
-echo "  W_SURV=<best> W_BILL=<best> FT_LR=<best> TIMESTEPS=100000 \\"
+echo "  REWARD_MODE=$REWARD_MODE W_SURV=<best> W_BILL=<best> FT_LR=<best> TIMESTEPS=100000 \\"
 echo "  DEVICE=cpu MAX_PARALLEL=4 bash tide/launch_ppo_citylearn2023_finetune_parallel.sh 0,1,2,3,4"

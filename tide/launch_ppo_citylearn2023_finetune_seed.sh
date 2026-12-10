@@ -14,9 +14,10 @@ SCHEMA="${CITYLEARN_SCHEMA:-data/citylearn_challenge_2023_phase_2_local_evaluati
 RESUME_ROOT="${RESUME_RESULTS_DIR:-results_ppo_citylearn2023}"
 RESULTS="${RESULTS_DIR:-results_ppo_citylearn2023_ft}"
 RESUME_CKPT="${RESUME_ROOT}/seed_${SEED}/ppo_citylearn2023.zip"
-W_BILL="${W_BILL:-0.1}"
-W_SURV="${W_SURV:-10.0}"
+W_BILL="${W_BILL:-0.01}"
+W_SURV="${W_SURV:-1.0}"
 LR="${FT_LR:-1e-4}"
+REWARD_MODE="${REWARD_MODE:-outage_gated}"
 
 if [[ ! -f "$RESUME_CKPT" ]]; then
   echo "Missing resume checkpoint: $RESUME_CKPT"
@@ -36,7 +37,7 @@ if [[ "$DEVICE" == "cuda" ]]; then
 fi
 export PYTHONUNBUFFERED=1
 
-echo "FT PPO CityLearn2023 seed=$SEED device=$DEVICE timesteps=$TIMESTEPS resume=$RESUME_CKPT"
+echo "FT PPO CityLearn2023 seed=$SEED device=$DEVICE timesteps=$TIMESTEPS reward_mode=$REWARD_MODE resume=$RESUME_CKPT"
 bash scripts/run_citylearn2023.sh scripts/train_ppo_citylearn2023.py \
   --schema "$SCHEMA" \
   --seed "$SEED" \
@@ -45,6 +46,7 @@ bash scripts/run_citylearn2023.sh scripts/train_ppo_citylearn2023.py \
   --results-dir "$RESULTS" \
   --resume "$RESUME_CKPT" \
   --shaped-reward \
+  --reward-mode "$REWARD_MODE" \
   --w-bill "$W_BILL" \
   --w-surv "$W_SURV" \
   --learning-rate "$LR"
