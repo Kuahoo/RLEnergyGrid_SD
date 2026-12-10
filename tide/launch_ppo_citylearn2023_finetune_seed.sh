@@ -18,6 +18,11 @@ W_BILL="${W_BILL:-0.01}"
 W_SURV="${W_SURV:-1.0}"
 LR="${FT_LR:-1e-4}"
 REWARD_MODE="${REWARD_MODE:-outage_gated}"
+ISLAND_SHIELD="${ISLAND_SHIELD:-1}"
+SHIELD_FLAG=""
+if [[ "$ISLAND_SHIELD" == "1" ]]; then
+  SHIELD_FLAG="--island-shield"
+fi
 
 if [[ ! -f "$RESUME_CKPT" ]]; then
   echo "Missing resume checkpoint: $RESUME_CKPT"
@@ -37,7 +42,7 @@ if [[ "$DEVICE" == "cuda" ]]; then
 fi
 export PYTHONUNBUFFERED=1
 
-echo "FT PPO CityLearn2023 seed=$SEED device=$DEVICE timesteps=$TIMESTEPS reward_mode=$REWARD_MODE resume=$RESUME_CKPT"
+echo "FT PPO CityLearn2023 seed=$SEED device=$DEVICE timesteps=$TIMESTEPS reward_mode=$REWARD_MODE shield=$ISLAND_SHIELD resume=$RESUME_CKPT"
 bash scripts/run_citylearn2023.sh scripts/train_ppo_citylearn2023.py \
   --schema "$SCHEMA" \
   --seed "$SEED" \
@@ -49,4 +54,5 @@ bash scripts/run_citylearn2023.sh scripts/train_ppo_citylearn2023.py \
   --reward-mode "$REWARD_MODE" \
   --w-bill "$W_BILL" \
   --w-surv "$W_SURV" \
-  --learning-rate "$LR"
+  --learning-rate "$LR" \
+  $SHIELD_FLAG

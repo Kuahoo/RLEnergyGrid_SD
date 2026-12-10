@@ -107,6 +107,11 @@ def main() -> None:
         action="store_true",
         help="Skip BasicRBC + zero-action baseline rows.",
     )
+    ap.add_argument(
+        "--island-shield",
+        action="store_true",
+        help="Evaluate with the Lane C island action shield active.",
+    )
     args = ap.parse_args()
 
     from stable_baselines3 import PPO
@@ -127,7 +132,7 @@ def main() -> None:
 
     def _make_env():
         raw = make_citylearn_env(schema, central_agent=True)
-        return raw, CityLearnGymnasiumEnv(raw)
+        return raw, CityLearnGymnasiumEnv(raw, island_shield=args.island_shield)
 
     # --- PPO seeds ---
     for seed in seeds:
@@ -141,7 +146,7 @@ def main() -> None:
             env, _ppo_policy(model), seed=seed + 10_000, max_steps=args.max_steps
         )
         summary = summarize_infos(infos)
-        summary["policy"] = "ppo"
+        summary["policy"] = "ppo_shield" if args.island_shield else "ppo"
         summary["seed"] = float(seed)
         summary["checkpoint"] = str(ckpt)
         rows.append(summary)
@@ -179,10 +184,11 @@ def main() -> None:
             env.close()
 
     # Aggregate PPO mean±std
-    ppo_rows = [r for r in rows if r.get("policy") == "ppo"]
+    ppo_name = "ppo_shield" if args.island_shield else "ppo"
+    ppo_rows = [r for r in rows if r.get("policy") == ppo_name]
     if ppo_rows:
         agg = {
-            "policy": "ppo_mean",
+            "policy": f"{ppo_name}_mean",
             "seed": -2.0,
             "checkpoint": "",
             "n_seeds": float(len(ppo_rows)),
@@ -217,7 +223,9 @@ def main() -> None:
     if ppo_rows:
         from sdge_microgrid.citylearn_finetune_audit import append_audit
 
-        agg_row = next((r for r in rows if r.get("policy") == "ppo_mean"), None)
+        agg_row = next(
+            (r for r in rows if r.get("policy") == f"{ppo_name}_mean"), None
+        )
         surv = float(agg_row["critical_survival_rate"]) if agg_row else None
         bill = float(agg_row["weekly_net_economic_cost"]) if agg_row else None
         isl = float(agg_row["island_hours"]) if agg_row else None
@@ -238,8 +246,8 @@ def main() -> None:
         if baseline_bits:
             notes += "; " + "; ".join(baseline_bits)
         append_audit(
-            run_id=f"eval-{results.name}",
-            method="eval",
+            run_id=f"eval-{results.name}" + ("-shield" if args.island_shield else ""),
+            method="eval_shield" if args.island_shield else "eval",
             results_dir=results,
             seeds=",".join(str(int(r["seed"])) for r in ppo_rows),
             steps="—",
@@ -251,6 +259,7 @@ def main() -> None:
                 "critical_survival_rate_std": surv_std,
                 "weekly_net_economic_cost_std": bill_std,
                 "n_seeds": len(ppo_rows),
+                "island_shield": bool(args.island_shield),
                 "comparison_csv": str(csv_path),
             },
         )

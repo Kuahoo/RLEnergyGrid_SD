@@ -59,6 +59,12 @@ def main() -> None:
     )
     ap.add_argument("--w-bill", type=float, default=0.1)
     ap.add_argument("--w-surv", type=float, default=10.0)
+    ap.add_argument(
+        "--island-shield",
+        action="store_true",
+        help="Lane C action shield: grid-up keep battery at reserve; outage shed "
+        "cooling/DHW and max-discharge battery for critical load.",
+    )
     args = ap.parse_args()
 
     schema = Path(args.schema)
@@ -95,6 +101,7 @@ def main() -> None:
                 "reward_mode": args.reward_mode,
                 "w_bill": args.w_bill,
                 "w_surv": args.w_surv,
+                "island_shield": bool(args.island_shield),
             },
             indent=2,
         )
@@ -110,6 +117,7 @@ def main() -> None:
                 reward_mode=args.reward_mode,
                 w_bill=args.w_bill,
                 w_surv=args.w_surv,
+                island_shield=args.island_shield,
             )
         )
 
@@ -165,9 +173,12 @@ def main() -> None:
     model.save(str(out_path))
     print(f"Saved {out_path}")
 
-    # Deterministic rollout with SDG&E-proxy metrics (no shaping for reporting).
+    # Deterministic rollout with SDG&E-proxy metrics (no shaping for reporting;
+    # shield stays on if trained with it — it is part of the deployed controller).
     raw = make_citylearn_env(schema, central_agent=True)
-    eval_env = CityLearnGymnasiumEnv(raw, shaped_reward=False)
+    eval_env = CityLearnGymnasiumEnv(
+        raw, shaped_reward=False, island_shield=args.island_shield
+    )
     obs, _ = eval_env.reset(seed=args.seed + 10_000)
     infos = []
     for _ in range(720):
@@ -203,13 +214,14 @@ def main() -> None:
             bill=float(summary["weekly_net_economic_cost"]),
             island_hours=float(summary["island_hours"]),
             notes=(
-                f"reward_mode={args.reward_mode} w_bill={args.w_bill} "
-                f"w_surv={args.w_surv} lr={args.learning_rate} "
+                f"reward_mode={args.reward_mode} shield={args.island_shield} "
+                f"w_bill={args.w_bill} w_surv={args.w_surv} lr={args.learning_rate} "
                 f"device={args.device} resume={resume_path or ''}"
             ),
             extra={
                 "shaped_reward": bool(args.shaped_reward),
                 "reward_mode": args.reward_mode,
+                "island_shield": bool(args.island_shield),
                 "w_bill": args.w_bill,
                 "w_surv": args.w_surv,
                 "learning_rate": args.learning_rate,

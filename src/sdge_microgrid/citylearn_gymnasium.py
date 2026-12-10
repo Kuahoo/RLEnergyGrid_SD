@@ -66,6 +66,7 @@ class CityLearnGymnasiumEnv(Env):
         reward_mode: str = "outage_gated",
         w_bill: float = 0.1,
         w_surv: float = 10.0,
+        island_shield: bool = False,
     ) -> None:
         super().__init__()
         self.env = citylearn_env
@@ -77,6 +78,17 @@ class CityLearnGymnasiumEnv(Env):
         self.reward_mode = reward_mode
         self.w_bill = float(w_bill)
         self.w_surv = float(w_surv)
+        self.island_shield = bool(island_shield)
+        self.shield_reserve_soc = 0.95
+        # Per-building action layout for the shield (central-agent flat vector).
+        self._action_layout: list[tuple[int, dict[str, int]]] = []
+        offset = 0
+        for building in citylearn_env.buildings:
+            names = list(building.active_actions)
+            self._action_layout.append(
+                (offset, {name: i for i, name in enumerate(names)})
+            )
+            offset += len(names)
 
         obs_space = citylearn_env.observation_space
         act_space = citylearn_env.action_space
@@ -117,10 +129,54 @@ class CityLearnGymnasiumEnv(Env):
         obs = out[0] if isinstance(out, tuple) else out
         return _as_float32_vec(obs), {}
 
+    def _upcoming_outage(self, building: Any) -> bool:
+        """Outage state of the timestep the pending action applies to."""
+        sig = getattr(building, "_Building__power_outage_signal", None)
+        if sig is None:
+            sig = getattr(building, "power_outage_signal", None)
+        if sig is not None:
+            t = int(self.env.time_step) + 1
+            if 0 <= t < len(sig):
+                return bool(sig[t])
+        return bool(building.power_outage)
+
+    def _apply_island_shield(self, action: np.ndarray) -> tuple[np.ndarray, bool]:
+        """Critical-first island rule (Lane C), empirically validated:
+
+        - Outage: shed cooling, idle DHW storage, max-discharge battery
+          (serves non-shiftable critical load).
+        - Grid-up: force battery charge while below reserve SoC so a full
+          battery is available when PSPS hits (discharge-only shields were
+          flat at 41.5%; charge+discharge reaches 49.5%).
+        """
+        applied = False
+        low = self.action_space.low
+        high = self.action_space.high
+        for building, (offset, idx) in zip(self.env.buildings, self._action_layout):
+            i_batt = offset + idx["electrical_storage"] if "electrical_storage" in idx else None
+            if self._upcoming_outage(building):
+                applied = True
+                if "cooling_device" in idx:
+                    action[offset + idx["cooling_device"]] = 0.0
+                if "dhw_storage" in idx:
+                    action[offset + idx["dhw_storage"]] = 0.0
+                if i_batt is not None:
+                    action[i_batt] = low[i_batt]  # max discharge for critical load
+            elif i_batt is not None:
+                soc = _series_last(getattr(building.electrical_storage, "soc", 1.0))
+                if soc < self.shield_reserve_soc:
+                    action[i_batt] = high[i_batt]  # charge toward reserve
+                else:
+                    action[i_batt] = max(0.0, float(action[i_batt]))  # hold reserve
+        return action, applied
+
     def step(
         self, action: np.ndarray
     ) -> tuple[np.ndarray, SupportsFloat, bool, bool, dict]:
         action = np.asarray(action, dtype=np.float32).reshape(-1)
+        shield_applied = False
+        if self.island_shield:
+            action, shield_applied = self._apply_island_shield(action.copy())
         # CityLearn central_agent expects a list with one action vector.
         out = self.env.step([action])
         if len(out) == 5:
@@ -138,6 +194,7 @@ class CityLearnGymnasiumEnv(Env):
         info = dict(info or {})
         info.update(metrics)
         info["reward_citylearn"] = reward
+        info["island_shield"] = shield_applied
 
         if self.shaped_reward:
             if self.reward_mode == "outage_gated":
